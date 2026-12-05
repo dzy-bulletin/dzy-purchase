@@ -42,31 +42,31 @@
   .viewer.drag{cursor:grabbing}
   .viewer img{position:absolute;left:0;top:0;transform-origin:0 0;max-width:none;user-select:none;-webkit-user-drag:none}
   .vtools{display:flex;gap:.4rem;flex-wrap:wrap}
-  .vtools button{min-height:44px;padding:0 .8rem;font-size:.85rem}
+  .vtools button{min-height:44px;padding:0 .8rem;font-size:calc(.85rem * var(--fz))}
   .detail{flex:1;min-width:0;min-height:0;display:flex;flex-direction:column;padding:0}
   .dscroll{flex:1;min-height:0;overflow-y:auto;overflow-x:hidden;padding:1rem .8rem .6rem}
   .dfoot{flex:none;background:var(--bg);border-top:1px solid var(--line);padding:.5rem .8rem .6rem;box-shadow:0 -6px 14px rgba(0,0,0,.06)}
-  .dfoot .sum{margin:0 0 .5rem;padding:.45rem .7rem;font-size:.9rem}
+  .dfoot .sum{margin:0 0 .5rem;padding:.45rem .7rem;font-size:calc(.9rem * var(--fz))}
   .dfoot .actions{position:static;padding:.2rem 0 0;border-top:0}
-  .dfoot #note{margin-bottom:.4rem;font-size:.85rem}
+  .dfoot #note{margin-bottom:.4rem;font-size:calc(.85rem * var(--fz))}
   .lcard .l1,.lcard .l4{display:flex;gap:.5rem;align-items:center}
   .lcard .l1 input{flex:1;min-width:0}
   .lcard .l3{display:grid;grid-template-columns:repeat(auto-fit,minmax(72px,1fr));gap:.4rem}
-  .lcard .l3 label{display:flex;flex-direction:column;gap:.15rem;font-size:.72rem;font-weight:700;color:var(--mute)}
-  .lcard input{min-height:40px;padding:0 .5rem;width:100%;min-width:0;font-size:15px;color:var(--ink)}
-  .lcard .l3 input{font-size:16px;font-weight:700}
+  .lcard .l3 label{display:flex;flex-direction:column;gap:.15rem;font-size:calc(.72rem * var(--fz));font-weight:700;color:var(--mute)}
+  .lcard input{min-height:40px;padding:0 .5rem;width:100%;min-width:0;font-size:calc(15px * var(--fz));color:var(--ink)}
+  .lcard .l3 input{font-size:calc(16px * var(--fz));font-weight:700}
   .lcard .l3 input.num{text-align:right}
   .lcard .l4 .why{flex:1;margin:0;min-width:0}
-  .lcard .ck{display:flex;align-items:center;gap:.3rem;font-size:.85rem;font-weight:700;flex:none;cursor:pointer;min-height:44px}
+  .lcard .ck{display:flex;align-items:center;gap:.3rem;font-size:calc(.85rem * var(--fz));font-weight:700;flex:none;cursor:pointer;min-height:44px}
   .lcard .ck input{width:26px;height:26px;min-height:0;padding:0;margin:0}
   .lcard .l1 button{min-width:40px;min-height:40px;padding:0;flex:none}
   .lcard .pk{min-width:0}
   .head{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.8rem;margin-top:.8rem}
   .head .wide{grid-column:1/-1}
   .taxbox{display:flex;flex-direction:column;gap:.35rem}
-  .taxinc{display:flex;align-items:center;gap:.4rem;font-size:.82rem;color:var(--sub);cursor:pointer}
+  .taxinc{display:flex;align-items:center;gap:.4rem;font-size:calc(.82rem * var(--fz));color:var(--sub);cursor:pointer}
   .taxinc input{width:auto;margin:0}
-  .why{font-size:.8rem;margin-top:.15rem}
+  .why{font-size:calc(.8rem * var(--fz));margin-top:.15rem}
   .why .r{font-weight:500}
   .sum{margin:1rem 0;padding:.7rem .9rem;border:1px solid var(--line);background:var(--panel);border-radius:var(--card)}
   .sum.bad{border-color:var(--red);background:var(--red-bg)}
@@ -74,9 +74,9 @@
   .hand{background:var(--yellow-bg);color:var(--yellow-t);padding:.5rem .7rem;margin:.5rem 0;border:1px solid var(--yellow);border-radius:var(--radius)}
   .pk{position:relative;min-width:84px}
   .pk .sug{display:flex;gap:.3rem;flex-wrap:wrap;margin-top:.25rem}
-  .pk .sug button{min-height:32px;padding:0 .6rem;font-size:.8rem;border-style:dashed}
+  .pk .sug button{min-height:32px;padding:0 .6rem;font-size:calc(.8rem * var(--fz));border-style:dashed}
   .pk .dd{position:fixed;z-index:30;background:var(--surface);border:1px solid var(--mute);max-height:240px;overflow:auto;border-radius:var(--radius)}
-  .pk .dd div{padding:.55rem .7rem;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;font-size:.9rem}
+  .pk .dd div{padding:.55rem .7rem;cursor:pointer;min-height:44px;display:flex;align-items:center;gap:.5rem;font-size:calc(.9rem * var(--fz))}
   .pk .dd div:hover,.pk .dd div.hl{background:var(--faint)}
   .pk .dd .add{border-top:1px solid var(--line);color:var(--accent);font-weight:500}
   .pk .dd small{color:var(--sub)}
@@ -106,6 +106,7 @@
 <script src="js/config.js"></script>
 <script src="js/rules.js"></script>
 <script src="js/api.js"></script>
+<script src="js/fz.js"></script>
 <script src="js/theme.js"></script>
 <script src="js/common.js"></script>
 <script>
@@ -162,7 +163,7 @@ async function loadList() {
     box.innerHTML = list.map(function (s) {
       var red = (s.flags || []).some(function (f) { return RED[f]; });
       return '<div class="item' + (cur && cur.id === s.id ? ' sel' : '') + '" data-id="' + esc(s.id) + '"><div class="row"><b class="grow" style="font-weight:400">' + esc(s.vendor_name || '（未指定）') + '</b>' +
-        (red ? '<span class="dot" title="有紅色檢核"></span><span class="r" style="font-size:.75rem">紅</span>' : '') + '</div><div class="muted">' + esc(s.store_name || s.store_id || '') + '　' + esc((s.doc_date || '').slice(5)) + '</div><div style="font-variant-numeric:tabular-nums">' + (s.total != null ? '$ ' + fmt(s.total) : '') + '</div><div class="muted" style="font-size:.72rem">' + esc(s.id) + '</div>' + (STATUS === 'failed' ? '<button class="sm" data-retry="' + esc(s.id) + '">重新辨識</button>' : '') + '</div>';
+        (red ? '<span class="dot" title="有紅色檢核"></span><span class="r" style="font-size:calc(.75rem * var(--fz))">紅</span>' : '') + '</div><div class="muted">' + esc(s.store_name || s.store_id || '') + '　' + esc((s.doc_date || '').slice(5)) + '</div><div style="font-variant-numeric:tabular-nums">' + (s.total != null ? '$ ' + fmt(s.total) : '') + '</div><div class="muted" style="font-size:calc(.72rem * var(--fz))">' + esc(s.id) + '</div>' + (STATUS === 'failed' ? '<button class="sm" data-retry="' + esc(s.id) + '">重新辨識</button>' : '') + '</div>';
     }).join('');
     Array.prototype.forEach.call(box.querySelectorAll('[data-retry]'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); doRetry(b.dataset.retry, true); }; });
     Array.prototype.forEach.call(box.querySelectorAll('.item[data-id]'), function (el) { el.onclick = function () { openSlip(el.dataset.id); }; });
@@ -323,7 +324,7 @@ function renderSuggest(i, list) {
   var box = pkBox(i); if (!box) return;
   var el = box.querySelector('.sug'), l = cur.lines[i];
   list = l && l.item_id ? [] : list;
-  el.innerHTML = list.length ? '<span class="muted" style="font-size:.75rem;align-self:center">建議</span>' + list.map(function (s) { return '<button type="button" data-s="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') : '';
+  el.innerHTML = list.length ? '<span class="muted" style="font-size:calc(.75rem * var(--fz));align-self:center">建議</span>' + list.map(function (s) { return '<button type="button" data-s="' + s.id + '">' + esc(s.name) + '</button>'; }).join('') : '';
   Array.prototype.forEach.call(el.querySelectorAll('button'), function (b) { b.onclick = function () { var s = list.filter(function (x) { return String(x.id) === b.dataset.s; })[0]; selectItem(i, ITEMS[s.id] || { id: s.id, name: s.name, category: '', base_unit: '' }); }; });
 }
 function openNewItem(i, name) {

@@ -22,7 +22,7 @@
 <link rel="stylesheet" href="css/style.css">
 <style>
   .formgrid{display:grid;gap:.8rem;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));align-items:end}
-  .chkline{display:flex;align-items:center;gap:.5rem;min-height:44px;font-size:.95rem}
+  .chkline{display:flex;align-items:center;gap:.5rem;min-height:44px;font-size:calc(.95rem * var(--fz))}
   .off td{color:var(--sub)}
   .unitrow{display:flex;gap:.6rem;align-items:end;margin-bottom:.5rem}
   .unitrow label{flex:1}
@@ -42,6 +42,7 @@
 <script>window.PAGE_ROLE = 'review';</script>
 <script src="js/config.js"></script>
 <script src="js/api.js"></script>
+<script src="js/fz.js"></script>
 <script src="js/theme.js"></script>
 <script src="js/common.js"></script>
 <script>
@@ -264,7 +265,7 @@ async function viewUsers() {
   var list; try { list = await API.call('/admin/users'); } catch (e) { $('body').innerHTML = '<div class="msg err">' + esc(e.message) + '</div>'; return; }
   var ROLE = { accountant: '會計', admin: '管理員' };
   $('body').innerHTML = '<div class="tools"><button id="add" type="button" class="primary">＋ 新增帳號</button></div><div class="tblwrap"><table><thead><tr><th>帳號</th><th>姓名</th><th>角色</th><th>可管理品牌</th><th>管理系統同仁編號</th><th>狀態</th><th></th></tr></thead><tbody>' +
-    list.map(function (u) { return '<tr class="' + (isOff(u.active) ? 'off' : '') + '"><td>' + esc(u.username) + '</td><td>' + esc(u.name) + '</td><td>' + esc(ROLE[u.role] || u.role) + '</td><td>' + brandCell(u) + '</td><td>' + (u.dzy_sub ? '<span style="font-family:var(--mono)">' + esc(u.dzy_sub) + '</span>' : '<span class="muted">—</span>') + (u.sso_only ? '<div class="muted" style="font-size:.8rem">只能從管理系統進入</div>' : '') + '</td><td>' + stateCell(u.active) + '</td><td class="n"><button class="sm" type="button" data-e="' + u.id + '">編輯</button></td></tr>'; }).join('') + '</tbody></table></div>';
+    list.map(function (u) { return '<tr class="' + (isOff(u.active) ? 'off' : '') + '"><td>' + esc(u.username) + '</td><td>' + esc(u.name) + '</td><td>' + esc(ROLE[u.role] || u.role) + '</td><td>' + brandCell(u) + '</td><td>' + (u.dzy_sub ? '<span style="font-family:var(--mono)">' + esc(u.dzy_sub) + '</span>' : '<span class="muted">—</span>') + (u.sso_only ? '<div class="muted" style="font-size:calc(.8rem * var(--fz))">只能從管理系統進入</div>' : '') + '</td><td>' + stateCell(u.active) + '</td><td class="n"><button class="sm" type="button" data-e="' + u.id + '">編輯</button></td></tr>'; }).join('') + '</tbody></table></div>';
   function edit(u) {
     openForm({ title: u ? '編輯帳號' : '新增帳號', value: u || { active: 1, role: 'accountant', brand_ids: ['X'] },
       fields: [{ k: 'username', label: '帳號' }, { k: 'name', label: '姓名' }, { k: 'role', label: '角色', type: 'select', options: [['accountant', '會計'], ['admin', '管理員']] },
