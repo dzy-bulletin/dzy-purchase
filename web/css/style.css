@@ -212,3 +212,7 @@ html.embed.ui-new{--bg:#f5f5f7;--panel:#fafafa;--surface:#fff;--line:#e5e5ea;--f
 html.embed.ui-new body{-webkit-font-smoothing:antialiased}
 /* 電腦版滿版（2026-11-16）：嵌入＋新外觀時拿掉 .page 的 1100px 上限 */
 @media (min-width:861px){html.embed.ui-new .page{max-width:none}}
+
+/* 字體大小（大／特大）：手機窄螢幕上 .page 因為 margin:0 auto 是「依內容撐寬」，裡面有 nowrap 的表頭、長句時會比螢幕寬，字放大後更寬，整頁就左右捲。
+   放大時把寬度上限收在容器的 100%（表格本來就包在 .tblwrap 的框內左右滑）。標準段不動（維持改版前的行為，逐像素相同）；≥861px 的新外觀滿版（max-width:none）選擇器權重較高，照舊。 */
+:root[data-fz="2"] .page,:root[data-fz="3"] .page{max-width:min(1100px,100%)}

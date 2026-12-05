@@ -52,6 +52,7 @@ test('css：倍率變數、表格倍率逐段明寫、列印強制 1', () => {
   assert.match(css, /table,\.chart\{--fz:var\(--fz-tbl\)\}/);
   assert.match(css, /--fs:calc\(16px \* var\(--fz\)\)/);
   assert.ok(!/min\(\s*var\(--fz/.test(css), '不靠 min()');
+  assert.match(css, /:root\[data-fz="2"\] \.page,:root\[data-fz="3"\] \.page\{max-width:min\(1100px,100%\)\}/);      // 放大時 .page 不超出螢幕寬
 });
 
 test('掃描：網頁裡不能有沒乘 --fz 的 font-size（px／rem）；根字級不動；例外只有 logo 方塊', () => {
@@ -69,6 +70,7 @@ test('掃描：網頁裡不能有沒乘 --fz 的 font-size（px／rem）；根�
     });
   }
   assert.deepStrictEqual(left, []);
+  for (const f of files) for (const m of read(f).matchAll(/--fs\s*:\s*([^;}]*)/g)) assert.match(m[1], /var\(--fz\)/, f + ' 的 --fs 要乘 --fz：' + m[0]);
   assert.ok(!/html\s*\{[^}]*font-size/.test(read('css/style.css')), '不改根字級（rem 的間距才不會被連帶放大）');
   assert.ok(!/(^|[^\w-])font:\s*[^;}]*\d(px|rem)/.test(read('css/style.css')), 'font 簡寫不寫死字級，全走 --fs');
 });
