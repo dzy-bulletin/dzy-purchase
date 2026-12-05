@@ -192,7 +192,10 @@ var Common = (function () {
     window.addEventListener('message', function (e) {
       if (e.source !== window.parent || DZY_ORIGINS.indexOf(e.origin) < 0) return;
       var m = e.data;
-      if (!m || typeof m !== 'object' || m.v !== 1) return;
+      if (!m || typeof m !== 'object') return;
+      /* 管理系統改了字體大小：{type:'dzy-fz', fz:1|2|3}（約定不帶 v；帶 v:1 也收）。即時換、不重新載入；網址的 fz= 跟著改，之後跳頁或重新載入不會跳回舊的（js/fz.js） */
+      if (m.type === 'dzy-fz' && (m.v === undefined || m.v === 1)) { Fz.syncUrl(location, history, Fz.apply(document.documentElement, m.fz)); return; }
+      if (m.v !== 1) return;
       parentOrigin = e.origin;
       if (m.type === 'dzy-purchase-sso' && typeof m.ticket === 'string' && /^[0-9a-f]{64}$/.test(m.ticket)) redeem(m.ticket);
       else if (m.type === 'dzy-purchase-go') go(m.id);
@@ -259,7 +262,7 @@ var Common = (function () {
         (o.loginHint ? '<p class="muted">' + esc(o.loginHint) + '</p>' : '') +
         '<label class="f" style="margin-top:.8rem">' + esc(o.accLabel || '帳號') + '<input id="acc" autocomplete="username" autocapitalize="none"></label>' +
         '<label class="f" style="margin-top:.8rem">密碼<input id="pw" type="password" autocomplete="current-password"></label>' +
-        '<p class="muted" style="font-size:.85rem;margin:.4rem 0 0">' + esc(o.pwHint || '第一次使用的預設密碼是 000000，登入後系統會請你設定自己的新密碼。') + '</p>' +
+        '<p class="muted" style="font-size:calc(.85rem * var(--fz));margin:.4rem 0 0">' + esc(o.pwHint || '第一次使用的預設密碼是 000000，登入後系統會請你設定自己的新密碼。') + '</p>' +
         '<div id="loginMsg"></div><button id="loginBtn" class="primary" type="button" style="width:100%;margin-top:1rem;min-height:48px">登入</button>' + guideLink() + '</div></div>';
       $('loginBtn').onclick = doLogin;
       $('pw').addEventListener('keydown', function (e) { if (e.key === 'Enter') doLogin(); });
