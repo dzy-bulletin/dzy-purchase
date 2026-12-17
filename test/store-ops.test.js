@@ -145,3 +145,23 @@ test('金鑰通道放行 GET /vendors（與門市登入同結果）與 GET /phot
     assert.strictEqual((await t.call('GET', `/photos/${id}/1`, { headers: sk('C01', 'bad') })).status, 401);
   } finally { await t.close(); }
 });
+
+test('金鑰通道 GET /slips/:id/lines：只給自己門市的品名數量，不給單價金額（助理小辛 C3）', async () => {
+  const t = await startApp({ cfg: { STORE_SVC_KEY: KEY } });
+  try {
+    const r = await svcUpload(t, 'C01');
+    const id = r.data.id;
+    t.app.db.prepare("INSERT INTO items (brand_id, name) SELECT brand_id, '福壽耐炸油18L' FROM slips WHERE id = ?").run(id);
+    const item = t.app.db.prepare("SELECT id FROM items WHERE name = '福壽耐炸油18L'").get().id;
+    t.app.db.prepare('INSERT INTO slip_lines (slip_id, seq, raw_name, item_id, qty, unit, unit_price, amount) VALUES (?,?,?,?,?,?,?,?)').run(id, 1, '耐炸油', item, 2, '桶', 990, 1980);
+    t.app.db.prepare('INSERT INTO slip_lines (slip_id, seq, raw_name, qty, unit, unit_price, amount) VALUES (?,?,?,?,?,?,?)').run(id, 2, '王子麵', 1, '箱', 300, 300);
+    const ok = await t.call('GET', `/slips/${id}/lines`, { headers: sk('C01') });
+    assert.strictEqual(ok.status, 200, JSON.stringify(ok));
+    assert.deepStrictEqual(ok.data.lines, [{ raw_name: '耐炸油', item_name: '福壽耐炸油18L', qty: 2, unit: '桶' }, { raw_name: '王子麵', item_name: null, qty: 1, unit: '箱' }]);
+    assert.ok(!/990|1980|unit_price|amount/.test(JSON.stringify(ok.data)), '不可帶單價金額');
+    const other = await t.call('GET', `/slips/${id}/lines`, { headers: sk('M01') });
+    assert.ok(other.status === 403 || other.status === 404, `別店應被擋，實際 ${other.status}`);
+    assert.strictEqual((await t.call('GET', `/slips/${id}/lines`, { headers: sk('C01', 'bad') })).status, 401);
+    assert.strictEqual((await t.call('GET', `/slips/${id}`, { headers: sk('C01') })).status, 403);   // 完整明細仍不開放
+  } finally { await t.close(); }
+});
