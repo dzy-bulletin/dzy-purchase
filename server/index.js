@@ -235,15 +235,6 @@ function makeApp(cfg, opts) {
 
   route('GET', /^\/slips\/([^/]+)$/, ['accountant', 'admin'], async ({ p, m }) => detail(accessSlip(p, m[1])));
 
-  // 門市（含服務金鑰）讀自己門市某張貨單的品名與數量：助理小辛「叫的量對到的量」（C3）用。
-  // 只給比對要的欄位，不給單價、金額、會計欄位；權限沿用 accessSlip（門市只看得到自己門市）。
-  route('GET', /^\/slips\/([^/]+)\/lines$/, ['store'], async ({ p, m }) => {
-    const s = accessSlip(p, m[1]);
-    const itemName = db.prepare('SELECT name FROM items WHERE id = ?');
-    return { id: s.id, status: s.status, vendor_name: vendorName(s.vendor_id) || s.vendor_name_raw || null, doc_date: s.doc_date,
-      lines: linesOf(s.id).map((l) => ({ raw_name: l.raw_name, item_name: l.item_id ? ((itemName.get(l.item_id) || {}).name || null) : null, qty: l.qty, unit: l.unit })) };
-  });
-
   route('GET', /^\/photos\/([^/]+)\/(\d+)$/, ['store', 'accountant', 'admin'], async ({ p, m, res, req }) => {
     const s = accessSlip(p, m[1]);                                       // 門市只能看自己門市的
     const ph = db.prepare('SELECT path FROM slip_photos WHERE slip_id = ? AND seq = ?').get(s.id, Number(m[2]));
@@ -502,7 +493,6 @@ function makeApp(cfg, opts) {
           if (sp) {                                                  // 服務金鑰通道：只放行上傳與查自己
             const ok = (req.method === 'POST' && sub === '/slips') || (req.method === 'GET' && sub === '/slips' && url.searchParams.get('mine') === '1')
               || (req.method === 'GET' && sub === '/vendors' && !url.searchParams.has('all')) || (req.method === 'GET' && /^\/photos\/[^/]+\/\d+$/.test(sub))
-              || (req.method === 'GET' && /^\/slips\/[^/]+\/lines$/.test(sub))
               || (req.method === 'GET' && sub === '/svc/price-feed');
             if (!ok) throw new ApiError('FORBIDDEN', '服務金鑰只能用於上傳貨單、查詢廠商、查詢自己門市的貨單和照片，以及讀取入帳事件');
             p = sp; A.requireRole(p, ...r.roles);
