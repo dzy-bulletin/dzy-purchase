@@ -475,6 +475,11 @@ def cmd_shots(outdir):
             env = Env(pw, vw=vw, vh=vh)
             f, page = env.f, env.page
 
+            def scroll_items():
+                f.evaluate("()=>{const d=document.querySelector('.dscroll'),w=document.querySelector('.itwrap');d.scrollTop+=w.getBoundingClientRect().top-d.getBoundingClientRect().top-2}")
+                page.mouse.move(700, 5)
+                page.wait_for_timeout(200)
+
             def shot(name):
                 page.wait_for_timeout(300)
                 page.screenshot(path=os.path.join(outdir, f'{name}-{vw}.png'))
@@ -484,19 +489,23 @@ def cmd_shots(outdir):
             shot('02-不能入帳')
             no_hscroll(env, f'{vw} 不能入帳')
             if vw >= 861:
+                scroll_items()
                 vis = f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
-                check(f'1384x{vh} 不能入帳：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+                check(f'1384x{vh} 不能入帳（捲到品項表）：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+                shot('02b-不能入帳-品項表')
+                f.evaluate("()=>{document.querySelector('.dscroll').scrollTop=0}")
             if vw >= 861:
+                scroll_items()
                 f.hover('#r0 [data-k=qty]')
                 shot('03-不能入帳-滑過原因')
-                page.mouse.move(700, 5)
+                scroll_items()
                 shot('04a-只看有問題的-切換前')
                 n0 = f.evaluate("()=>document.querySelectorAll('#tb .lcard[id^=r]').length")
                 f.click('#onlyBad')
                 page.wait_for_timeout(200)
                 n1 = f.evaluate("()=>[...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>r.offsetParent&&getComputedStyle(r).display!=='none').length")
                 check(f'「只看有問題的」前後：{n0} 列 → {n1} 列（只剩有問題的）', 0 < n1 < n0, (n0, n1))
-                page.mouse.move(700, 5)
+                scroll_items()
                 shot('04b-只看有問題的-切換後')
                 f.click('#onlyBad')
             else:
@@ -509,6 +518,11 @@ def cmd_shots(outdir):
             open_slip(env, 'S20261206-0009')
             shot('05-可入帳')
             no_hscroll(env, f'{vw} 可入帳')
+            if vw >= 861:
+                scroll_items()
+                vis = f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
+                check(f'1384x{vh} 可入帳（捲到品項表）：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+                shot('05b-可入帳-品項表')
             if vw < 861:
                 f.click('#backList')
             f.click('#esub button[data-sub=returned]')
