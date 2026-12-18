@@ -27,8 +27,8 @@ test('頁內小切換是分段按鈕，不是品牌色膠囊；嵌入新外觀�
   assert.ok(/--mono:var\(--sans\)/.test(css), '單號、金額不用等寬字（--mono 指向一般字型）');
 });
 
-test('新版只在嵌入新外觀（或 e2e 測試開關）時開；獨立網址的舊版面保留', () => {
-  assert.ok(/\(API\.embed && uiNew\) \|\| rv2Hook/.test(cm), 'html.rv2 的開法');
+test('新版在嵌入時一律開（或 e2e 測試開關）；獨立網址的舊版面保留', () => {
+  assert.ok(/API\.embed \|\| rv2Hook/.test(cm) && /classList\.add\('embed', 'ui-new'\)/.test(cm), '嵌入一律新外觀；html.rv2 的開法');
   assert.ok(/purchase_rv2/.test(cm));
   for (const sel of ['.lcard', '.dscroll', '.dfoot', '.lside .item', '.photo']) assert.ok(rv.indexOf(sel) >= 0, '舊版選擇器還在：' + sel);
 });

@@ -344,13 +344,13 @@ var Common = (function () {
       if (Embed) Embed.loadBadges();
       o.onReady(s);
     }
-    /* 核對頁新版版面（html.rv2，2026-12-19）：嵌入管理系統且網址帶 ui=new 時開；e2e 在獨立網址用 sessionStorage purchase_rv2=1 開同一套（測試開關，正式使用不會碰到）。獨立網址平常維持舊版面 */
-    var uiNew = /(?:^|[?&])ui=new(?:&|#|$)/.test(location.search), rv2Hook = false;
+    /* 嵌在管理系統裡一律是新外觀（2026-12-19 起：html.ui-new 色票＋html.rv2 核對頁新版版面），不再看網址有沒有 ui=new（管理系統不用改任何東西）。
+       e2e 在獨立網址用 sessionStorage purchase_rv2=1 開同一套版面（測試開關，正式使用不會碰到）。獨立網址平常維持舊版面與品牌色 */
+    var rv2Hook = false;
     try { rv2Hook = sessionStorage.getItem('purchase_rv2') === '1'; } catch (e) { /* 沒有 sessionStorage 就當沒開 */ }
-    if ((API.embed && uiNew) || rv2Hook) document.documentElement.classList.add('rv2');
+    if (API.embed || rv2Hook) document.documentElement.classList.add('rv2');
     if (API.embed) {
-      document.documentElement.classList.add('embed');
-      if (/(?:^|[?&])ui=new(?:&|#|$)/.test(location.search)) document.documentElement.classList.add('ui-new');   // 管理系統新外觀（2026-11-16，style.css 最後一段）
+      document.documentElement.classList.add('embed', 'ui-new');
       Embed = makeEmbed({ start: function () { start(); }, wait: showEmbedWait, started: function () { return started; } });
     }
     // 嵌入 session 失效（過期、admin 改了角色／品牌）：自動向管理系統重要一次入場券，失敗才顯示原因
