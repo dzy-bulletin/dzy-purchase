@@ -226,7 +226,9 @@ var Common = (function () {
   /* 頁面頂部大標題＋副標（核對／報表／設定頁，放在主欄最上方；品牌由側欄品牌區呈現） */
   function topbarHTML(o, s) {
     var b = s.role === 'admin' ? null : s.brand_id, nm = (BRAND_NAME[b]) || '';
-    if (API.embed) return '<header class="topbar"><div class="ehead"><h1>' + esc(o.title) + '</h1><div class="sub">貨單辨識系統' + (nm ? '｜' + esc(nm) : '') + '</div></div>' + pickerHTML(s) + '<div id="esub" class="esub" role="tablist" aria-label="頁內切換"></div></header>';
+    /* 嵌入管理系統：頁頂分頁與頁標題由管理系統畫，這裡不再重複大標題與說明小字（2026-12-19），直接從一排工具列開始：
+       左＝品牌切換＋各頁自己放的篩選（#tbx）、右＝這頁的切換（分段按鈕 #esub） */
+    if (API.embed) return '<header class="topbar"><div class="tbl">' + pickerHTML(s) + '<div id="tbx" class="tbx"></div></div><div id="esub" class="esub" role="tablist" aria-label="頁內切換"></div></header>';
     return '<header class="topbar"><h1>' + esc(o.title) + '</h1><div class="sub">貨單辨識系統' + (nm ? '｜' + esc(nm) : '') + '</div></header>';
   }
 
@@ -342,6 +344,10 @@ var Common = (function () {
       if (Embed) Embed.loadBadges();
       o.onReady(s);
     }
+    /* 核對頁新版版面（html.rv2，2026-12-19）：嵌入管理系統且網址帶 ui=new 時開；e2e 在獨立網址用 sessionStorage purchase_rv2=1 開同一套（測試開關，正式使用不會碰到）。獨立網址平常維持舊版面 */
+    var uiNew = /(?:^|[?&])ui=new(?:&|#|$)/.test(location.search), rv2Hook = false;
+    try { rv2Hook = sessionStorage.getItem('purchase_rv2') === '1'; } catch (e) { /* 沒有 sessionStorage 就當沒開 */ }
+    if ((API.embed && uiNew) || rv2Hook) document.documentElement.classList.add('rv2');
     if (API.embed) {
       document.documentElement.classList.add('embed');
       if (/(?:^|[?&])ui=new(?:&|#|$)/.test(location.search)) document.documentElement.classList.add('ui-new');   // 管理系統新外觀（2026-11-16，style.css 最後一段）

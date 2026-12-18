@@ -82,6 +82,174 @@
   .pk .dd small{color:var(--sub)}
   .ov{position:fixed;inset:0;background:rgba(44,42,41,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
   .ov .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:1.2rem;width:100%;max-width:400px}
+
+  /* ===== 新版核對頁（html.rv2：嵌入管理系統新外觀；2026-12-19）：左 270 清單／中間照片／右 420 核對面板，整頁不捲、三欄各自捲。字級全部 calc(N * var(--fz)) ===== */
+  html.rv2 body{height:100vh;height:100dvh}
+  html.rv2 .rvbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px 4px}
+  .rvbar:empty{display:none}
+  .rvtool{display:contents}
+  .rvtool select{width:auto;min-height:40px;max-width:190px;font-size:calc(14px * var(--fz));font-weight:600;padding:0 10px}
+  .rvtool .srch{position:relative;flex:1 1 200px;max-width:300px;min-width:150px}
+  .rvtool .srch input{min-height:40px;padding:0 10px 0 32px;font-size:calc(14px * var(--fz))}
+  .rvtool .srch svg{position:absolute;left:10px;top:50%;margin-top:-8px;width:16px;height:16px;fill:none;stroke:var(--mute);stroke-width:2;stroke-linecap:round;pointer-events:none}
+  .rvtool #reload{width:40px;min-height:40px;padding:0;display:inline-flex;align-items:center;justify-content:center}
+  .rvtool #reload svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+  html.rv2 .main{gap:12px;padding:8px 16px 14px;min-width:0}
+  html.rv2 .lside{width:270px;border:1px solid var(--line);border-radius:14px;background:var(--surface);overflow:hidden;box-shadow:var(--shadow)}
+  html.rv2 .lside .sel-wrap{display:none}
+  html.rv2 #list{flex:1;min-height:0;overflow-y:auto;overscroll-behavior:contain}
+  .chips{display:none}
+  html.rv2 .chips{display:flex;gap:6px;flex-wrap:wrap;padding:12px 12px 8px;flex:none}
+  html.rv2 .chips.hidden{display:none}
+  .chip{min-height:30px;padding:0 11px;border-radius:16px;border:0;background:var(--faint);color:var(--ink);font-size:calc(13px * var(--fz));font-weight:600;white-space:nowrap;display:inline-flex;align-items:center;gap:5px}
+  .chip.on{background:#1d1d1f;color:#fff}
+  .chip:hover:not(:disabled):not(.on){background:#e8e8ed;border-color:transparent}
+  .chip .d{width:9px;height:9px;border-radius:5px;flex:none}
+  .d{display:inline-block}
+  .d-r{background:var(--red)} .d-y{background:#ff9f0a} .d-g{background:#34c759} .d-n{background:#c7c7cc}
+  html.rv2 .lside .item{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:3px 10px;align-items:center;padding:10px 14px;border-left:3px solid transparent;border-bottom:0;border-top:1px solid var(--faint)}
+  html.rv2 .lside .item:first-child{border-top:0}
+  html.rv2 .lside .item.sel{background:#e8f0fc;border-left-color:#0071e3}
+  html.rv2 .lside .item:focus-visible{outline:2px solid #0071e3;outline-offset:-2px}
+  html.rv2 .lside .item>div:nth-child(n+3){font-family:inherit}
+  .item .vn{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .am{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
+  .item .sm{grid-column:2/4;color:var(--mute);font-size:calc(12.5px * var(--fz));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item .sm2{grid-column:2/4}
+  html.rv2 .lside .item.empty{display:block;text-align:center;cursor:default}
+  .mnote{display:none}
+  html.rv2 .work{gap:12px}
+  html.rv2 .photo{flex:1;width:auto;min-width:200px;position:relative;background:#2a2a2d;border:0;border-radius:14px;padding:0;overflow:hidden}
+  html.rv2 .viewer{position:absolute;inset:0;border:0;border-radius:0;background:#2a2a2d;box-shadow:none}
+  html.rv2 .vtools{position:absolute;left:12px;bottom:12px;z-index:3;gap:6px;max-width:calc(100% - 24px)}
+  html.rv2 .vtools button{min-height:40px;padding:0 12px;border:0;border-radius:8px;background:rgba(255,255,255,.92);color:#1d1d1f;font-size:calc(13px * var(--fz));font-weight:600;box-shadow:0 1px 4px rgba(0,0,0,.3)}
+  html.rv2 .vtools button:hover:not(:disabled){background:#fff}
+  html.rv2 .vtools button.primary{background:#0071e3;color:#fff}
+  html.rv2 .vtools button:focus-visible{outline:2px solid #fff;outline-offset:2px}
+  html.rv2 .detail{width:420px;flex:none;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden;box-shadow:var(--shadow)}
+  html.rv2 .work>.detail.muted:only-child{width:auto;flex:1;display:grid;place-items:center;font-size:calc(14px * var(--fz))}
+  html.rv2 .ph{display:flex;align-items:center;gap:8px;padding:12px 14px;border-bottom:1px solid var(--faint);flex:none}
+  html.rv2 .ph h2{margin:0;font-size:calc(17px * var(--fz));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html.rv2 .ph .badge{font-size:calc(12.5px * var(--fz));padding:2px 9px;border-radius:6px}
+  .badge.t-r{background:var(--red-bg);color:var(--red-t)} .badge.t-y{background:var(--yellow-bg);color:var(--yellow-t)} .badge.t-g{background:var(--green-bg);color:var(--green-t)}
+  .lk{background:none;border:0;color:#0066cc;font-weight:600;font-size:calc(14px * var(--fz));padding:0 6px;min-height:36px;white-space:nowrap}
+  .lk:hover:not(:disabled){background:none;color:#004f9e;text-decoration:underline;border-color:transparent}
+  .pn{display:inline-flex;align-items:center;margin-left:auto;gap:0;white-space:nowrap;color:#0066cc;font-size:calc(14px * var(--fz));font-weight:600}
+  .pn .lk{min-width:32px;padding:0 4px}
+  .pn .lk:disabled{color:var(--mute);opacity:.6}
+  .ph .back{display:none}
+  html.rv2 .dscroll{padding:0 0 10px}
+  html.rv2 .sum.diff{margin:12px 14px 0;padding:12px 14px;border:0;border-radius:12px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px 8px}
+  html.rv2 .sum.diff.bad{background:var(--red-bg)}
+  html.rv2 .sum.diff.good{background:var(--green-bg)}
+  .diff .dk{display:flex;flex-direction:column;min-width:0}
+  .diff .k{font-size:calc(12.5px * var(--fz));color:var(--sub)}
+  .diff .v{font-size:calc(20px * var(--fz));font-weight:700;font-variant-numeric:tabular-nums;line-height:1.3}
+  .diff .v.r{color:var(--red-t)}
+  .diff .s{font-size:calc(12px * var(--fz));color:var(--sub)}
+  .diff .adv{grid-column:1/-1;margin:4px 0 0;font-size:calc(13px * var(--fz));line-height:1.5;color:#7a3a33;display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+  .diff.good .adv{color:var(--green-t);font-weight:700}
+  html.rv2 .fg{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 10px;padding:12px 14px 0}
+  html.rv2 .fg label.f{font-size:calc(12px * var(--fz));gap:3px;min-width:0}
+  html.rv2 .fg label.f input{min-height:38px;border-radius:8px;padding:0 8px;font-size:calc(14px * var(--fz))}
+  html.rv2 .fg .taxinc{grid-column:1/-1;margin-top:-2px}
+  html.rv2 .hw{margin:10px 14px 0;display:flex;align-items:center;gap:6px;background:#fff8e8;border:1px solid #f3dfa9;border-radius:10px;padding:2px 4px 2px 12px;font-size:calc(13.5px * var(--fz));color:var(--yellow-t)}
+  html.rv2 .hw .hwt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  html.rv2 .hw.empty{background:none;border:0;padding:0;margin-top:6px}
+  html.rv2 .hwedit{margin:6px 14px 0}
+  html.rv2 .hwedit input{min-height:38px;font-size:calc(14px * var(--fz))}
+  html.rv2 .hand{margin:10px 14px 0;padding:6px 12px;font-size:calc(13.5px * var(--fz))}
+  html.rv2 .msg{margin:10px 14px 0}
+  html.rv2 #slipWhy{display:flex;flex-wrap:wrap;gap:4px 6px;margin:8px 14px 0}
+  html.rv2 #slipWhy:empty{display:none}
+  html.rv2 #slipWhy .y{background:var(--yellow-bg);border-radius:6px;padding:1px 8px;font-size:calc(12.5px * var(--fz))}
+  html.rv2 .itwrap{position:sticky;top:0;z-index:4;background:var(--surface);margin-top:8px}
+  .ih{display:flex;align-items:center;gap:6px;padding:10px 14px 4px;flex-wrap:wrap}
+  .ih h3{margin:0;font-size:calc(15px * var(--fz))}
+  .ih .tg{font-size:calc(12.5px * var(--fz));font-weight:700;border-radius:6px;padding:1px 8px;white-space:nowrap}
+  .tg-r{background:var(--red-bg);color:var(--red-t)} .tg-y{background:var(--yellow-bg);color:var(--yellow-t)}
+  .ih .lk{margin-left:auto;font-size:calc(13px * var(--fz))}
+  .ih .lk[aria-pressed=true]{background:#e8f0fc;border-radius:8px}
+  html.rv2 .lcard,html.rv2 .it.hd{display:grid;grid-template-columns:18px minmax(0,1fr) 46px 40px 54px 68px 22px 18px;gap:0 5px;align-items:center;padding:0 10px}
+  html.rv2 .it.hd{padding-top:4px;padding-bottom:4px;font-size:calc(12px * var(--fz));color:var(--mute);font-weight:600;border-bottom:1px solid var(--faint)}
+  html.rv2 .it.hd span.n{text-align:right}
+  html.rv2 .lcard{position:relative;border:0;border-top:1px solid var(--faint);border-radius:0;background:transparent;margin:0;padding:6px 10px;box-shadow:none}
+  html.rv2 .lcard.red,html.rv2 .lcard.yellow{background:transparent}
+  html.rv2 .lcard.hid{display:none}
+  html.rv2 .lcard .no{color:var(--mute);font-size:calc(12px * var(--fz));text-align:right}
+  html.rv2 .lcard .nm{display:flex;flex-direction:column;gap:3px;min-width:0}
+  html.rv2 .lcard .pk{min-width:0}
+  html.rv2 .lcard input{min-height:0;height:30px;padding:0 6px;border-radius:6px;font-size:calc(13px * var(--fz));font-weight:400;border:1px solid #d5d5db;width:100%;min-width:0}
+  html.rv2 .lcard .pki{height:26px;font-size:calc(12px * var(--fz));border-color:transparent;background:var(--faint);color:var(--sub)}
+  html.rv2 .lcard .pki::placeholder{color:#8a5a00}
+  html.rv2 .lcard input.num{text-align:right}
+  html.rv2 .lcard input.x{border-color:#f0b8b1;background:#fff6f5}
+  html.rv2 .lcard input.y{border-color:#f3d48a;background:#fffbf0;color:var(--yellow-t)}
+  html.rv2 .lcard input:focus{border-color:#0071e3;outline:2px solid #0071e3;outline-offset:-1px}
+  html.rv2 .lcard .c{display:flex;flex-direction:column;min-width:0}
+  html.rv2 .lcard .lt{display:none;font-size:calc(10.5px * var(--fz));color:var(--mute);line-height:1.2}
+  html.rv2 .lcard .ckw{display:flex;align-items:center;justify-content:center;min-height:30px;cursor:pointer}
+  html.rv2 .lcard .ckw input{width:20px;height:20px;padding:0;accent-color:#34c759}
+  html.rv2 .lcard .xdel{min-height:0;width:18px;height:24px;padding:0;border:0;background:none;color:var(--mute);font-size:calc(17px * var(--fz));line-height:1;opacity:0;font-weight:400}
+  html.rv2 .lcard .xdel:hover:not(:disabled){background:none;color:var(--red-t)}
+  html.rv2 .lcard:hover .xdel,html.rv2 .lcard:focus-within .xdel,html.rv2 .lcard .xdel:focus-visible{opacity:1}
+  @media (hover:none){html.rv2 .lcard .xdel{opacity:1}}
+  html.rv2 .lcard .sug{grid-column:auto;margin-top:2px}
+  html.rv2 .lcard .pk .sug button{min-height:26px;padding:0 6px;font-size:calc(12px * var(--fz))}
+  /* 每一列的原因：預設看不到，滑過或點（聚焦）有問題的格子才在該列下方浮出 */
+  html.rv2 .lcard .why{position:absolute;left:10px;right:10px;top:100%;z-index:6;margin:0;padding:6px 10px;border-radius:8px;background:#1d1d1f;color:#fff;font-size:calc(12.5px * var(--fz));line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;pointer-events:none}
+  html.rv2 .lcard .why .r,html.rv2 .lcard .why .y,html.rv2 .lcard .why .muted{color:#fff}
+  html.rv2 .lcard .why:empty{display:none}
+  html.rv2 .lcard:has(input.x:hover,input.y:hover,input.x:focus,input.y:focus) .why{opacity:1}
+  html.rv2 #addLine{margin:8px 14px 0;min-height:40px;border-style:dashed;width:calc(100% - 28px);color:#0066cc}
+  html.rv2 .dfoot{background:#fafafa;box-shadow:none;border-top:1px solid var(--faint);padding:10px 14px}
+  html.rv2 .dfoot .actions{padding:0;border-top:0;background:none;gap:8px;flex-wrap:wrap}
+  html.rv2 .actions .grow{flex:1 1 120px;font-size:calc(12.5px * var(--fz));line-height:1.35;color:var(--sub)}
+  html.rv2 .actions .nt.r{color:var(--red-t)}
+  html.rv2 .actions .nt.g{color:var(--green-t)}
+  html.rv2 .actions button{min-height:40px}
+  html.rv2 .actions button.good,html.rv2 #confirmBtn{background:#0066cc;border-color:#0066cc;color:#fff}
+  html.rv2 #confirmBtn:disabled{background:#e8e8ed;border-color:#e8e8ed;color:#a1a1a6;opacity:1}
+  html.rv2 #returnBtn{border-color:#f0b8b1;color:var(--red-t)}
+  html.rv2 .actions .amsg{flex:1 0 100%;order:9;margin:0}
+  html.rv2 .actions .amsg:empty{display:none}
+  html.rv2 .actions .amsg .msg{margin:0}
+  @media (max-width:1100px) and (min-width:861px){html.rv2 .lside{width:230px}html.rv2 .detail{width:390px}}
+  @media (max-width:860px){
+    html.rv2 body{height:100vh;height:100dvh;overflow:hidden}
+    html.rv2 #shell{flex:1;min-height:0}
+    html.rv2 .main{flex-direction:column;padding:8px 12px 12px;gap:10px;flex:1;min-height:0}
+    html.rv2 .lside{width:auto;flex:1;min-height:0;max-height:none;border-bottom:1px solid var(--line)}
+    html.rv2 .work{flex:1;min-height:0;flex-direction:column;overflow-y:auto;gap:10px;display:none}
+    html.rv2 #app.m-detail .lside{display:none}
+    html.rv2 #app.m-detail .work{display:flex}
+    html.rv2 .mnote{display:block;margin:0;padding:10px 14px;text-align:center;color:var(--mute);font-size:calc(13px * var(--fz));flex:none;border-top:1px solid var(--faint)}
+    html.rv2 .photo{flex:none;height:34vh;height:34dvh;min-height:200px;min-width:0;width:auto}
+    html.rv2 .detail{width:auto;flex:none;overflow:visible}
+    html.rv2 .dscroll{overflow:visible}
+    html.rv2 .dfoot{position:sticky;bottom:0;border-radius:0 0 14px 14px}
+    html.rv2 .ph .back{display:inline-flex;align-items:center;min-height:40px}
+    html.rv2 .ph.mback{border-bottom:0}
+    html.rv2 .pn{margin-left:auto}
+    html.rv2 .rvbar{padding:8px 12px 0}
+    html.rv2 .rvtool select{max-width:46%}
+  }
+  @media (max-width:560px){
+    html.rv2 .lcard{grid-template-columns:18px repeat(4,minmax(0,1fr)) 40px;grid-template-areas:"no nm nm nm nm x" ". q u p a c";gap:4px 6px;padding:8px 10px}
+    html.rv2 .lcard .no{grid-area:no;align-self:start;padding-top:8px}
+    html.rv2 .lcard .nm{grid-area:nm}
+    html.rv2 .lcard .xdel{grid-area:x;opacity:1;width:40px;height:40px;justify-self:end}
+    html.rv2 .lcard .c.q{grid-area:q} html.rv2 .lcard .c.u{grid-area:u} html.rv2 .lcard .c.p{grid-area:p} html.rv2 .lcard .c.a{grid-area:a}
+    html.rv2 .lcard .ckw{grid-area:c;min-height:44px}
+    html.rv2 .lcard .ckw input{width:24px;height:24px}
+    html.rv2 .lcard .lt{display:block}
+    html.rv2 .lcard input{height:38px;font-size:calc(14px * var(--fz))}
+    html.rv2 .lcard .pki{height:34px}
+    html.rv2 .it.hd{display:none}
+    html.rv2 .sum.diff .v{font-size:calc(18px * var(--fz))}
+    html.rv2 .fg{grid-template-columns:repeat(2,minmax(0,1fr))}
+    html.rv2 .lcard .why{left:8px;right:8px}
+  }
   @media (max-width:1400px){.lside{width:180px}}
   @media (max-width:860px){body{overflow:auto;height:auto}#shell{flex:none}.main,.work{flex-direction:column}.lside{width:auto;border-right:0;border-bottom:1px solid var(--line);max-height:220px}.photo{width:auto;flex:none;min-height:300px;border-right:0}.dscroll{overflow:visible}.dfoot{position:sticky;bottom:0}}
 </style>
@@ -91,11 +259,14 @@
 <section id="login" class="hidden"></section>
 
 <section id="app" class="hidden">
+  <div id="rvbar" class="rvbar"></div>
   <div class="main">
     <div class="lside">
       <div class="sel-wrap row"><h2 id="listTitle" class="grow" style="margin:0">待核對</h2>
         <button id="reload" type="button" class="sm">重新整理</button></div>
+      <div id="chips" class="chips hidden" role="group" aria-label="清單篩選"></div>
       <div id="list"></div>
+      <p class="mnote">手機只看清單和簡單確認，逐列核對建議用電腦</p>
     </div>
     <div class="work" id="work"><div class="detail muted">請從左側選一張貨單</div></div>
   </div>
@@ -124,19 +295,25 @@ var cur = null;      // 目前貨單（可編輯副本）
 var dirty = false;
 var ITEMS = {};      // id → {id,name,category,base_unit}（品名快取，用來顯示 item_id 對應的名字）
 var sugCache = {};   // vendor_id|raw → 建議清單
+/* 新版版面（html.rv2，common.js 決定）：同一份資料與動作，只是排法不同；舊版（獨立網址）程式照舊 */
+function v2() { return document.documentElement.classList.contains('rv2'); }
+var LIST = [];       // 目前狀態的清單（API 原樣）
+var SHOWN = [];      // 篩選後實際顯示的清單（「1 / N ›」下一張照這個順序）
+var FILT = { cat: 'all', store: '', q: '' };   // 純前端篩選：三色標籤、門市、搜尋
+var onlyBad = false; // 「只看有問題的」
 
 Common.gate({
   title: '貨單核對', nav: 'review', roles: ['accountant', 'admin'], roleError: '這個帳號不是會計帳號',
   loginHint: '會計與管理員登入', accLabel: '帳號',
   onHash: function (k) { setStatus(k); },
-  onReady: function () { loadItems(); var h = (location.hash || '').slice(1); STATUS = STATUSES[h] ? h : 'review'; $('listTitle').textContent = STATUSES[STATUS]; loadList(); }
+  onReady: function () { loadItems(); var h = (location.hash || '').slice(1); STATUS = STATUSES[h] ? h : 'review'; $('listTitle').textContent = STATUSES[STATUS]; if (v2()) buildBar(); loadList(); }
 });
 $('reload').onclick = function () { loadList(); };
 /* 側欄切換狀態只改 hash（review.html#returned…），這裡接手 */
 function setStatus(k) {
   if (!STATUSES[k] || k === STATUS) return;
   if (dirty && !confirm('目前這張有改動還沒儲存，確定離開？')) { location.hash = STATUS; return; }
-  STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
+  STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k]; FILT.cat = 'all'; $('app').classList.remove('m-detail');
   $('work').innerHTML = '<div class="detail muted">請從左側選一張貨單</div>'; loadList();
 }
 async function loadCounts(curList) {
@@ -159,6 +336,7 @@ async function loadList() {
   try {
     var list = await Common.get('/review', { status: STATUS });
     loadCounts(list);
+    if (v2()) { LIST = list; renderList(); return; }
     if (!list.length) { box.innerHTML = '<div class="item muted">' + esc(Common.hasNoBrand() ? Common.NO_BRAND_MSG : '沒有貨單') + '</div>'; return; }
     box.innerHTML = list.map(function (s) {
       var red = (s.flags || []).some(function (f) { return RED[f]; });
@@ -170,6 +348,65 @@ async function loadList() {
   } catch (e) { box.innerHTML = '<div class="item"><div class="msg err">' + esc(e.message) + '</div></div>'; }
 }
 
+/* 新版清單：顏色點＝清單層級的旗標判斷（有紅旗＝不能入帳、只有黃旗＝要確認、沒旗標＝可入帳；與右側面板的即時規則分開，面板的標籤與入帳鈕仍用 update() 的規則） */
+var TIER = { r: '不能入帳', y: '要確認', g: '可入帳' };
+function slipTier(s) { var f = s.flags || []; return f.some(function (x) { return RED[x]; }) ? 'r' : (f.length ? 'y' : 'g'); }
+function searchHit(s, q) { return [s.vendor_name, s.doc_no, s.id, s.store_name, s.total == null ? '' : s.total + ' ' + fmt(s.total)].join('\n').toLowerCase().indexOf(q) >= 0; }
+function renderList() {
+  var box = $('list'), review = STATUS === 'review', sel = $('fStore');
+  if (sel) {
+    var names = [];
+    LIST.forEach(function (s) { var n = s.store_name || s.store_id || ''; if (n && names.indexOf(n) < 0) names.push(n); });
+    if (FILT.store && names.indexOf(FILT.store) < 0) FILT.store = '';
+    sel.innerHTML = '<option value="">全部門市</option>' + names.map(function (n) { return '<option' + (n === FILT.store ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+  }
+  var q = FILT.q.trim().toLowerCase();
+  var base = LIST.filter(function (s) { return (!FILT.store || (s.store_name || s.store_id || '') === FILT.store) && (!q || searchHit(s, q)); });
+  var n = { all: base.length, r: 0, y: 0, g: 0 };
+  base.forEach(function (s) { n[slipTier(s)]++; });
+  var ch = $('chips'); ch.classList.toggle('hidden', !review);
+  if (review) ch.innerHTML = [['all', '全部'], ['r', '不能入帳'], ['y', '要確認'], ['g', '可入帳']].map(function (c) {
+    return '<button type="button" id="chip_' + c[0] + '" class="chip' + (FILT.cat === c[0] ? ' on' : '') + '" data-cat="' + c[0] + '" aria-pressed="' + (FILT.cat === c[0]) + '">' + (c[0] === 'all' ? '' : '<span class="d d-' + c[0] + '" aria-hidden="true"></span>') + c[1] + ' ' + n[c[0]] + '</button>';
+  }).join('');
+  SHOWN = review && FILT.cat !== 'all' ? base.filter(function (s) { return slipTier(s) === FILT.cat; }) : base;
+  if (!LIST.length) { box.innerHTML = '<div class="item empty muted">' + esc(Common.hasNoBrand() ? Common.NO_BRAND_MSG : '沒有貨單') + '</div>'; syncPos(); return; }
+  box.innerHTML = SHOWN.length ? SHOWN.map(function (s) {
+    var t = review ? slipTier(s) : 'n', dt = (s.doc_date || '').slice(5).replace('-', '/');
+    return '<div class="item' + (cur && cur.id === s.id ? ' sel' : '') + '" data-id="' + esc(s.id) + '" tabindex="0"><span class="d d-' + t + '" title="' + esc(TIER[t] || '') + '"></span><span class="vn">' + esc(s.vendor_name || '（未指定）') + '</span><span class="am">' + (s.total != null ? '$' + fmt(s.total) : '') + '</span>' +
+      '<span class="sm">' + esc([s.store_name || s.store_id || '', dt, s.id].filter(Boolean).join('・')) + '</span>' + (STATUS === 'failed' ? '<button class="sm" data-retry="' + esc(s.id) + '">重新辨識</button>' : '') + '</div>';
+  }).join('') : '<div class="item empty muted">沒有符合的貨單</div>';
+  Array.prototype.forEach.call(box.querySelectorAll('[data-retry]'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); doRetry(b.dataset.retry, true); }; });
+  Array.prototype.forEach.call(box.querySelectorAll('.item[data-id]'), function (el) {
+    el.onclick = function () { openSlip(el.dataset.id); };
+    el.onkeydown = function (ev) { if (ev.key === 'Enter' && ev.target === el) openSlip(el.dataset.id); };
+  });
+  syncPos();
+}
+function posOf() { if (!cur) return -1; for (var i = 0; i < SHOWN.length; i++) if (SHOWN[i].id === cur.id) return i; return -1; }
+function syncPos() {
+  var p = $('posTxt'); if (!p) return;
+  var i = posOf();
+  p.textContent = (i >= 0 ? i + 1 : '–') + ' / ' + SHOWN.length;
+  $('prevSlip').disabled = i <= 0; $('nextSlip').disabled = i < 0 || i >= SHOWN.length - 1;
+}
+/* 新版工具列：門市、搜尋、重新整理（小圖示）。嵌入時放進管理系統頁頂那一排（#tbx）；獨立網址（測試開關）放在頁面最上方 */
+function buildBar() {
+  var host = $('tbx') || $('rvbar');
+  host.innerHTML = '<div class="rvtool"><select id="fStore" aria-label="門市"><option value="">全部門市</option></select>' +
+    '<label class="srch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="fSearch" type="search" placeholder="找廠商、單號、金額" aria-label="搜尋貨單（廠商、單號、金額）" autocomplete="off"></label></div>';
+  var rb = $('reload'); rb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
+  rb.setAttribute('aria-label', '重新整理清單'); rb.title = '重新整理'; rb.classList.remove('sm'); host.querySelector('.rvtool').appendChild(rb);
+  $('fStore').onchange = function () { FILT.store = this.value; renderList(); };
+  $('fSearch').oninput = function () { FILT.q = this.value; renderList(); };
+  $('chips').onclick = function (ev) { var b = ev.target.closest('[data-cat]'); if (!b) return; FILT.cat = b.dataset.cat; renderList(); };
+}
+function bindBack() { var b = $('backList'); if (b) b.onclick = function () { $('app').classList.remove('m-detail'); }; }
+/* 入帳／退回／重新辨識／取消入帳之後的結果畫面（新版手機版要有回清單的路） */
+function workMsg(text, cls) {
+  $('work').innerHTML = '<div class="detail">' + (v2() ? '<div class="ph mback"><button id="backList" type="button" class="lk back">‹ 清單</button></div>' : '') + '<div class="msg ' + cls + '">' + esc(text) + '</div></div>';
+  bindBack();
+}
+
 /* ---------- 單張 ---------- */
 var photoUrls = [];
 function freePhotos() { photoUrls.forEach(function (u) { URL.revokeObjectURL(u); }); photoUrls = []; }
@@ -178,11 +415,62 @@ async function openSlip(id) {
   try {
     var d = await API.call('/slips/' + encodeURIComponent(id));
     d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); });
-    cur = d; dirty = false; freePhotos(); render(); loadList();
+    cur = d; dirty = false; freePhotos(); render(); if (v2()) $('app').classList.add('m-detail'); loadList();
   } catch (e) { alert(e.message); }
 }
 
+/* 新版單張畫面：照片（深色底、控制鈕浮在左下角）＋核對面板（標題列／對帳卡／欄位／手寫提示／品項／底部動作列）。id 與 data 掛勾與舊版相同 */
+function renderV2() {
+  var d = cur, ro = d.status === 'confirmed' || d.status === 'returned', dis = ro ? 'disabled' : '', hand = d.handwritten_note || '';
+  onlyBad = false;
+  $('work').innerHTML =
+    '<div class="photo"><div class="viewer" id="viewer"><img id="vimg" alt="貨單照片"></div><div class="vtools" id="vtools"></div></div>' +
+    '<div class="detail"><div class="ph"><button id="backList" type="button" class="lk back">‹ 清單</button><h2 class="grow">' + esc(d.id) + '</h2><span id="stBadge" class="badge b-' + esc(d.status) + '">' + esc(STATUS_TEXT[d.status] || d.status) + '</span>' +
+    '<span class="pn"><button id="prevSlip" type="button" class="lk" aria-label="上一張">‹</button><span id="posTxt" aria-live="polite"></span><button id="nextSlip" type="button" class="lk" aria-label="下一張">›</button></span></div>' +
+    '<div class="dscroll"><div class="sum diff" id="sum"></div>' +
+    '<div class="fg">' +
+    '<label class="f">廠商<input id="f_vendor" value="' + esc(d.vendor_name || '') + '" ' + dis + '></label>' +
+    '<label class="f">日期<input id="f_date" value="' + esc(d.doc_date || '') + '" placeholder="YYYY-MM-DD" ' + dis + '></label>' +
+    '<label class="f">單號<input id="f_no" value="' + esc(d.doc_no || '') + '" placeholder="沒有就留空" ' + dis + '></label>' +
+    '<label class="f">未稅合計<input id="f_subtotal" inputmode="decimal" value="' + (d.subtotal == null ? '' : d.subtotal) + '" placeholder="沒有就留空" ' + dis + '></label>' +
+    '<label class="f">稅額<input id="f_tax" inputmode="decimal" value="' + (d.tax == null ? '' : d.tax) + '" placeholder="沒有就留空" ' + dis + '></label>' +
+    '<label class="f">總額（含稅）<input id="f_total" inputmode="decimal" value="' + (d.total == null ? '' : d.total) + '" title="入帳以這個總額為準" ' + dis + '></label>' +
+    '<label class="taxinc"><input type="checkbox" id="f_taxinc" ' + (d.tax_included ? 'checked ' : '') + dis + '>品項金額已含稅</label></div>' +
+    (ro && !hand ? '' : '<div class="hw' + (hand ? '' : ' empty') + '" id="hw"><span class="hwt" id="hwText"></span><button id="handEdit" type="button" class="lk" aria-expanded="false" aria-controls="hwEdit"></button></div>') +
+    '<label class="f hwedit hidden" id="hwEdit">手寫說明（清空＝取消手寫標記）<input id="f_hand" value="' + esc(hand) + '" ' + dis + '></label>' +
+    (d.total_handwritten ? '<div class="hand">總額有手寫修正，請對照照片確認</div>' : '') +
+    (d.status === 'returned' && d.return_reason ? '<div class="msg err">退回原因：' + esc(d.return_reason) + '（要修改請先按「重新開放」）</div>' : '') +
+    '<div id="slipWhy" class="why"></div>' +
+    '<div class="itwrap"><div class="ih"><h3 id="cntAll">品項</h3><span id="cntBad" class="tg tg-r hidden"></span><span id="cntUnm" class="tg tg-y hidden"></span><button id="onlyBad" type="button" class="lk" aria-pressed="false">只看有問題的</button></div>' +
+    '<div class="it hd" aria-hidden="true"><span class="n">#</span><span>品名（下方是統一品名）</span><span class="n">數量</span><span>單位</span><span class="n">單價</span><span class="n">金額</span><span>✓</span><span></span></div></div>' +
+    '<div id="tb"></div>' +
+    (ro ? '' : '<button id="addLine" type="button">＋ 新增一列</button>') + '</div>' +
+    '<div class="dfoot"><div class="actions" id="actions"></div></div></div>';
+  buildRows(); buildActions(); buildViewer(); bindHead(); bindBack(); update(); syncPos();
+  $('prevSlip').onclick = function () { var i = posOf(); if (i > 0) openSlip(SHOWN[i - 1].id); };
+  $('nextSlip').onclick = function () { var i = posOf(); if (i >= 0 && SHOWN[i + 1]) openSlip(SHOWN[i + 1].id); };
+  $('onlyBad').onclick = function () {     // 開的當下記住「現在有問題的列」，邊改邊填時那一列不會馬上消失
+    onlyBad = !onlyBad; this.setAttribute('aria-pressed', onlyBad ? 'true' : 'false');
+    cur.lines.forEach(function (l) { l._sn = onlyBad && (lineBad(l) || lineFlags(l).length > 0); });
+    update();
+  };
+  if ($('handEdit')) $('handEdit').onclick = function () {
+    var box = $('hwEdit'), open = box.classList.contains('hidden');
+    box.classList.toggle('hidden', !open); this.setAttribute('aria-expanded', open ? 'true' : 'false');
+    syncHand(); if (open) $('f_hand').focus();
+  };
+  syncHand();
+}
+function syncHand() {
+  var t = $('hwText'); if (!t) return;
+  var v = cur.handwritten_note || '', open = !$('hwEdit').classList.contains('hidden');
+  t.textContent = v ? '✎ 手寫說明：' + v : ''; t.title = v;
+  $('hw').classList.toggle('empty', !v);
+  $('handEdit').textContent = open ? '收起' : (v ? '編輯' : '＋ 手寫說明');
+}
+
 function render() {
+  if (v2()) { renderV2(); return; }
   var d = cur, ro = d.status === 'confirmed' || d.status === 'returned', dis = ro ? 'disabled' : '';
   $('work').innerHTML =
     '<div class="photo"><div class="viewer" id="viewer"><img id="vimg" alt="貨單照片"></div>' +
@@ -226,6 +514,16 @@ function buildRows() {
   var ro = cur.status === 'confirmed' || cur.status === 'returned', tb = $('tb');
   tb.innerHTML = cur.lines.map(function (l, i) {
     var dsb = ro ? 'disabled' : '';
+    if (v2()) {      // 新版：每列一行（# ／ 品名＋統一品名 ／ 數量 ／ 單位 ／ 單價 ／ 金額 ／ 確認勾 ／ ×）
+      var cell = function (k, label, cls, num) { return '<label class="c ' + cls + '"><span class="lt">' + label + '</span><input class="' + (num ? 'num' : '') + '" data-i="' + i + '" data-k="' + k + '" ' + (num ? 'inputmode="decimal" ' : '') + 'placeholder="—" value="' + esc(l[k] == null ? '' : l[k]) + '" ' + dsb + ' aria-label="' + label + '"></label>'; };
+      return '<div class="lcard" id="r' + i + '"><span class="no">' + (i + 1) + '</span>' +
+        '<div class="nm"><input class="nmi" data-i="' + i + '" data-k="raw_name" value="' + esc(l.raw_name || '') + '" placeholder="單上品名" ' + dsb + ' aria-label="品名（單上寫的）">' +
+        '<div class="pk" data-pk="' + i + '"><input class="pki" data-i="' + i + '" data-k="item" value="' + esc(itemName(l)) + '" placeholder="⚠ 搜尋統一品名" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dd' + i + '" ' + dsb + ' aria-label="統一品名"><div class="dd hidden" role="listbox" id="dd' + i + '" aria-label="統一品名選項"></div><div class="sug"></div></div></div>' +
+        cell('qty', '數量', 'q', 1) + cell('unit', '單位', 'u') + cell('unit_price', '單價', 'p', 1) + cell('amount', '金額', 'a', 1) +
+        '<label class="ckw"><input type="checkbox" data-i="' + i + '" data-k="checked" ' + (l.checked ? 'checked' : '') + ' ' + dsb + ' aria-label="已核對"></label>' +
+        (ro ? '<span></span>' : '<button class="xdel" type="button" data-del="' + i + '" aria-label="刪除這列" title="刪除這列">×</button>') +
+        '<div class="why" data-why="' + i + '" role="tooltip"></div></div>';
+    }
     function inp(k, label, num) { return '<label>' + label + '<input class="' + (num ? 'num' : '') + '" data-i="' + i + '" data-k="' + k + '" ' + (num ? 'inputmode="decimal" ' : '') + 'value="' + esc(l[k] == null ? '' : l[k]) + '" ' + dsb + ' aria-label="' + label + '"></label>'; }
     return '<div class="lcard" id="r' + i + '">' +
       '<div class="l1"><input data-i="' + i + '" data-k="raw_name" value="' + esc(l.raw_name || '') + '" placeholder="單上品名" ' + dsb + ' aria-label="品名（單上寫的）">' + (ro ? '' : '<button class="sm warn" type="button" data-del="' + i + '" aria-label="刪除這列">✕</button>') + '</div>' +
@@ -388,24 +686,71 @@ function roundNote(c) {
 /* 紅色分兩種（Eason 2026-10-07）：
    缺數字（數量／單價／金額沒填或 ≤ 0、沒填總額）＝資料不完整，不能入帳；
    對不起來（數量×單價≠金額、加總≠總額）＝提醒，會計確認後仍可入帳，按入帳時再問一次。 */
+/* 新版對帳卡：單上總額／品項加總／相差三個大數字＋一句白話建議（取自 sumWhy，文字邏輯不改；完整說明放在滑過的提示）。相差的算法與 sumWhy 同一套 */
+function sumDiff(c) {
+  if (c.missing || cur.total == null) return null;
+  if (cur.tax_included) {
+    if (cur.tax != null && cur.tax >= cur.total) return r2(Math.abs(c.sum - cur.total));
+    if (!Rules.moneyEq(c.sum, cur.total)) return r2(Math.abs(c.sum - cur.total));
+    return r2(Math.abs(r2((cur.subtotal || 0) + (cur.tax || 0)) - cur.total));
+  }
+  var should = r2(c.sum + (cur.tax || 0));
+  if (!Rules.moneyEq(should, cur.total)) return r2(Math.abs(should - cur.total));
+  return r2(Math.abs(c.sum - (cur.subtotal || 0)));
+}
+function adviceOf(w) { var p = w.split('。').filter(function (x) { return x; }); return p.length > 1 ? p.slice(1).join('。') + '。' : w; }
+function renderDiff(c) {
+  var ok = c.sumOk, dv = null;
+  if (ok) { if (cur.total != null) dv = r2(Math.abs((cur.tax_included ? c.sum : r2(c.sum + (cur.tax || 0))) - cur.total)); } else dv = sumDiff(c);
+  var w = ok ? '' : sumWhy(c), box = $('sum');
+  box.className = 'sum diff ' + (ok ? 'good' : 'bad'); box.title = w;
+  box.innerHTML = '<div class="dk"><span class="k">單上總額</span><b class="v">' + (cur.total == null ? '未填' : fmt(cur.total)) + '</b></div>' +
+    '<div class="dk"><span class="k">品項加總</span><b class="v">' + fmt(c.sum) + '</b>' + (cur.tax != null && !cur.tax_included ? '<span class="s">＋稅額 ' + fmt(cur.tax) + '</span>' : '') + '</div>' +
+    '<div class="dk"><span class="k">相差</span><b class="v' + (ok ? '' : ' r') + '">' + (dv == null ? '—' : fmt(dv)) + '</b></div>' +
+    '<p class="adv">' + (ok ? '對得起來' + esc(roundNote(c)) : esc(adviceOf(w))) + '</p>';
+}
+/* 每一格的紅（沒填／對不起來）、黃（要確認）框與原因（滑過或點到才顯示） */
+function markCells(tr, l, f) {
+  var cells = {
+    qty: l.qty == null || l.qty <= 0 ? ['x', '數量要填，而且要大於 0'] : null,
+    unit_price: l.unit_price == null || l.unit_price <= 0 ? ['x', '單價要填，而且要大於 0'] : null,
+    amount: l.amount == null || l.amount <= 0 ? ['x', '金額要填，而且要大於 0'] : (f.indexOf('AMOUNT_MISMATCH') >= 0 ? ['x', '數量×單價 ≠ 金額（數量×單價＝' + fmt(r2(l.qty * l.unit_price)) + '）'] : (f.indexOf('AMOUNT_FIXED') >= 0 ? ['y', FLAG.AMOUNT_FIXED[1]] : null)),
+    unit: f.indexOf('UNIT_UNCONVERTED') >= 0 ? ['y', FLAG.UNIT_UNCONVERTED[1]] : null,
+    item: f.indexOf('ITEM_UNMAPPED') >= 0 ? ['y', FLAG.ITEM_UNMAPPED[1]] : null,
+    raw_name: f.indexOf('HANDWRITTEN') >= 0 ? ['y', FLAG.HANDWRITTEN[1]] : null
+  };
+  Object.keys(cells).forEach(function (k) {
+    var el = tr.querySelector('[data-k="' + k + '"]'), v = cells[k]; if (!el) return;
+    el.classList.toggle('x', !!v && v[0] === 'x'); el.classList.toggle('y', !!v && v[0] === 'y');
+    el.title = v ? v[1] : (k === 'raw_name' ? (l.raw_name || '') : '');
+  });
+}
+/* 紅色分兩種（Eason 2026-10-07）：
+   缺數字（數量／單價／金額沒填或 ≤ 0、沒填總額）＝資料不完整，不能入帳；
+   對不起來（數量×單價≠金額、加總≠總額）＝提醒，會計確認後仍可入帳，按入帳時再問一次。 */
 function update() {
-  var c = calc(), reds = 0, missing = 0, unchecked = 0, warn = [];
+  var V = v2(), c = calc(), reds = 0, missing = 0, unchecked = 0, yel = 0, unm = 0, warn = [];
   cur.lines.forEach(function (l, i) {
     var f = lineFlags(l), bad = lineBad(l), hasR = bad || f.some(function (x) { return RED[x]; }), hasY = f.length && !hasR;
     if (hasR) reds++; if (bad) missing++; if (!l.checked) unchecked++;
+    if (hasY) yel++; if (f.indexOf('ITEM_UNMAPPED') >= 0) unm++;
     if (!bad && f.indexOf('AMOUNT_MISMATCH') >= 0) warn.push('第 ' + (i + 1) + ' 列 ' + (l.raw_name || '') + '：數量×單價 ' + fmt(r2(l.qty * l.unit_price)) + '，金額 ' + fmt(l.amount));
     var tr = $('r' + i); if (!tr) return;
-    tr.className = 'lcard ' + (hasR ? 'red' : (hasY ? 'yellow' : ''));
+    tr.className = 'lcard ' + (hasR ? 'red' : (hasY ? 'yellow' : '')) + (V && onlyBad && !(hasR || hasY || l._sn) ? ' hid' : '');
     var ex = '';
     if (l.qty != null && l.unit_price != null) ex = '<span class="muted">數量×單價＝' + fmt(r2(l.qty * l.unit_price)) + '</span> ';
     tr.querySelector('[data-why]').innerHTML = ex + (bad ? '<span class="r">紅：數量、單價、金額都要填且大於 0</span>　' : '') + f.map(function (x) { var m = FLAG[x] || ['y', x]; return '<span class="' + m[0] + '">' + (m[0] === 'r' ? '紅：' : '黃：') + esc(m[1]) + '</span>'; }).join('　');
+    if (V) markCells(tr, l, f);
   });
   var slipRed = !c.sumOk;
   var sf = (cur.flags || []).filter(function (x) { return !RED[x] && x !== 'SUM_MISMATCH'; });
   $('slipWhy').innerHTML = sf.map(function (x) { var m = FLAG[x] || ['y', x]; var t = (x === 'DATE_FIXED' && cur.date_note) ? cur.date_note + '，請對照照片確認' : m[1]; return '<span class="y">黃：' + esc(t) + '</span>'; }).join('　');
-  $('sum').className = 'sum ' + (c.sumOk ? 'good' : 'bad');
-  $('sum').innerHTML = '各列加總 <b>' + fmt(c.sum) + '</b>' + (cur.tax != null ? '　稅額 <b>' + fmt(cur.tax) + '</b>' : '') + '　總額 <b>' + (cur.total == null ? '（未填）' : fmt(cur.total)) + '</b>　' +
-    (c.sumOk ? '<b>相符</b>' + esc(roundNote(c)) : '<div class="r" style="margin-top:.4rem;line-height:1.6">紅：' + esc(sumWhy(c)) + '</div>');
+  if (V) renderDiff(c);
+  else {
+    $('sum').className = 'sum ' + (c.sumOk ? 'good' : 'bad');
+    $('sum').innerHTML = '各列加總 <b>' + fmt(c.sum) + '</b>' + (cur.tax != null ? '　稅額 <b>' + fmt(cur.tax) + '</b>' : '') + '　總額 <b>' + (cur.total == null ? '（未填）' : fmt(cur.total)) + '</b>　' +
+      (c.sumOk ? '<b>相符</b>' + esc(roundNote(c)) : '<div class="r" style="margin-top:.4rem;line-height:1.6">紅：' + esc(sumWhy(c)) + '</div>');
+  }
   if (slipRed && !c.missing) warn.push('總額：' + sumWhy(c));
   var noTotal = cur.total == null;
   cur._reds = reds + (slipRed ? 1 : 0); cur._unchecked = unchecked; cur._warn = warn;
@@ -413,7 +758,28 @@ function update() {
   var b = $('confirmBtn');
   if (b) { b.disabled = blocked; b.title = blocked ? '資料還沒填完整或還有列沒打勾' : (warn.length ? '還有 ' + warn.length + ' 項紅色提醒，按入帳時會再確認一次' : ''); }
   var n = $('note');
-  if (n && b) n.innerHTML = blocked ? '<div class="muted">不能入帳：' + (missing ? missing + ' 列數量／單價／金額沒填　' : '') + (noTotal ? '沒填總額　' : '') + (unchecked ? unchecked + ' 列沒打勾' : '') + (!cur.lines.length ? '沒有明細' : '') + '</div>'
+  if (V) {
+    if (n && b) {
+      var dv = !c.sumOk && !c.missing ? sumDiff(c) : null, txt, cls;
+      if (blocked) {
+        var parts = [];
+        if (dv) parts.push('還差 ' + fmt(dv) + ' 元');
+        if (missing) parts.push(missing + ' 列沒填完');
+        if (noTotal) parts.push('沒填總額');
+        if (unchecked) parts.push(unchecked + ' 列沒打勾');
+        if (!cur.lines.length) parts.push('沒有明細');
+        txt = parts.join('、') + '，補好才能入帳'; cls = 'r';
+      } else if (warn.length) { txt = '提醒：還有 ' + warn.length + ' 項紅色沒對上，確認照片無誤仍可入帳'; cls = 'r'; }
+      else { txt = '都核對好了，可以入帳'; cls = 'g'; }
+      n.innerHTML = '<span class="nt ' + cls + '">' + esc(txt) + '</span>';
+    }
+    var bd = $('stBadge');     // 待核對的單：標籤用即時規則（跟入帳鈕同一套）；其他狀態維持狀態字
+    if (bd && cur.status === 'review') { var t = blocked ? 'r' : (reds || yel || sf.length || slipRed ? 'y' : 'g'); bd.className = 'badge t-' + t; bd.textContent = TIER[t]; }
+    $('cntAll').textContent = '品項 ' + cur.lines.length + ' 列';
+    $('cntBad').textContent = missing + ' 列沒填完'; $('cntBad').classList.toggle('hidden', !missing);
+    $('cntUnm').textContent = unm + ' 列品名沒對到'; $('cntUnm').classList.toggle('hidden', !unm);
+    syncHand();
+  } else if (n && b) n.innerHTML = blocked ? '<div class="muted">不能入帳：' + (missing ? missing + ' 列數量／單價／金額沒填　' : '') + (noTotal ? '沒填總額　' : '') + (unchecked ? unchecked + ' 列沒打勾' : '') + (!cur.lines.length ? '沒有明細' : '') + '</div>'
     : (warn.length ? '<div class="r">提醒：還有 ' + warn.length + ' 項紅色沒對上，確認照片無誤仍可入帳</div>' : '');
 }
 
@@ -435,7 +801,8 @@ function buildActions() {
   if (st === 'uploaded' || st === 'queued' || st === 'recognizing') { a.innerHTML = '<span id="actMsg" class="grow"><div class="msg info">這張貨單' + esc(STATUS_NAME[st]) + '，辨識完成後會出現在「待核對」，現在不能修改、入帳或退回。</div></span>'; return; }
   if (st === 'confirmed') { a.innerHTML = '<button id="unconfirmBtn" class="warn">取消入帳</button><span id="actMsg" class="grow"></span>'; $('unconfirmBtn').onclick = doUnconfirm; return; }
   if (st === 'returned') { a.innerHTML = '<button id="reopenBtn" class="warn">重新開放（回到待核對）</button><span id="actMsg" class="grow"></span>'; $('reopenBtn').onclick = doReopen; return; }
-  a.innerHTML = '<button id="saveBtn">儲存</button><button id="confirmBtn" class="good" disabled>入帳</button><button id="returnBtn" class="warn">退回重拍</button><span id="actMsg" class="grow"></span>';
+  a.innerHTML = v2() ? '<button id="returnBtn" class="warn">退回重拍</button><div id="note" class="grow"></div><button id="saveBtn">儲存</button><button id="confirmBtn" class="good" disabled>入帳</button><span id="actMsg" class="amsg"></span>'
+    : '<button id="saveBtn">儲存</button><button id="confirmBtn" class="good" disabled>入帳</button><button id="returnBtn" class="warn">退回重拍</button><span id="actMsg" class="grow"></span>';
   $('saveBtn').onclick = function () { save().then(function (ok) { if (ok) say('已儲存', 'ok'); }); };
   $('confirmBtn').onclick = doConfirm;
   $('returnBtn').onclick = doReturn;
@@ -485,20 +852,20 @@ async function doConfirm() {
     if (!confirm('將自動建立：' + parts.join('；') + '\n\n確定入帳？')) return;
   }
   try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/confirm', { method: 'POST', body: {} });
-    dirty = false; var id = cur.id; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已入帳</div></div>'; loadList(); }
+    dirty = false; var id = cur.id; cur = null; workMsg(id + ' 已入帳', 'ok'); loadList(); }
   catch (e) { await actFail(e); }
 }
 async function doReturn() {
   var reason = prompt('退回原因（會顯示給門市，例如：照片太糊）', '照片不清楚，請重拍');
   if (reason == null) return;
   try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/return', { method: 'POST', body: { reason: reason } });
-    dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">已退回門市重拍</div></div>'; loadList(); }
+    dirty = false; cur = null; workMsg('已退回門市重拍', 'ok'); loadList(); }
   catch (e) { await actFail(e); }
 }
 async function doRetry(id, fromList) {
   if (!confirm('重新辨識這張貨單？（會回到排隊，手動輸入的內容之後會被辨識結果覆蓋）')) return;
   try { await API.call('/slips/' + encodeURIComponent(id) + '/retry', { method: 'POST', body: {} });
-    if (cur && cur.id === id) { dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已重新排隊辨識</div></div>'; }
+    if (cur && cur.id === id) { dirty = false; cur = null; workMsg(id + ' 已重新排隊辨識', 'ok'); }
     loadList(); }
   catch (e) { if (fromList) alert(e.message); else say(e.message, 'err'); }
 }
@@ -513,7 +880,7 @@ async function doUnconfirm() {
   if (reason == null) return;
   if (!reason.trim()) { say('必須填寫原因', 'err'); return; }
   try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/unconfirm', { method: 'POST', body: { reason: reason.trim() } });
-    var id = cur.id; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已取消入帳，回到待核對</div></div>'; loadList(); }
+    var id = cur.id; cur = null; workMsg(id + ' 已取消入帳，回到待核對', 'ok'); loadList(); }
   catch (e) { await actFail(e); }
 }
 

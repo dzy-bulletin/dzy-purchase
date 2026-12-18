@@ -526,8 +526,10 @@ READ_JS = """()=>{
   const sum=document.getElementById('sum');
   return {id:(document.querySelector('#work h2')||{}).textContent, vendor:g('f_vendor'), date:g('f_date'), no:g('f_no'), sub:g('f_subtotal'), tax:g('f_tax'),
     total:g('f_total'), inc:!!(document.getElementById('f_taxinc')||{}).checked, hand:g('f_hand'), lines, slipWhy:(document.getElementById('slipWhy')||{}).innerText||'',
-    sum:sum?sum.innerText:'', sumCls:sum?sum.className:'', handBox:!!document.querySelector('.hand'), note:(document.getElementById('note')||{}).innerText||'',
-    confirmDisabled:(document.getElementById('confirmBtn')||{}).disabled, badge:(document.querySelector('#work .badge')||{}).innerText}}"""
+    sum:sum?sum.innerText.replace(/\\s+/g,' '):'', sumTitle:sum?sum.title:'', sumCls:sum?sum.className:'', handBox:!!document.querySelector('.hand'), note:(document.getElementById('note')||{}).innerText||'',
+    confirmDisabled:(document.getElementById('confirmBtn')||{}).disabled, badge:(document.querySelector('#work .badge')||{}).innerText,
+    cntBad:(document.getElementById('cntBad')||{}).innerText||'', cntUnm:(document.getElementById('cntUnm')||{}).innerText||'', cntAll:(document.getElementById('cntAll')||{}).innerText||'',
+    visRows:[...document.querySelectorAll('#tb .lcard')].filter(e=>e.offsetParent).length}}"""
 
 
 def numval(x):
@@ -578,15 +580,27 @@ def verify_view(label, ui, exp):
     amounts = [l['amount'] for l in exp['lines']]
     s, ok, missing = DS.sum_check(amounts, exp['subtotal'], exp['tax'], exp['total'], exp['inc'])
     if ('good' in ui['sumCls']) != ok:
-        bad.append(f'合計列顏色 {ui["sumCls"]!r} 預期{"相符" if ok else "不符"}')
-    if ok and '相符' not in ui['sum']:
-        bad.append('合計列缺「相符」')
+        bad.append(f'對帳卡顏色 {ui["sumCls"]!r} 預期{"對得起來" if ok else "對不起來"}')
+    if ok and '對得起來' not in ui['sum']:
+        bad.append('對帳卡缺「對得起來」')
     if not ok:
         w = DS.sum_why(amounts, exp['subtotal'], exp['tax'], exp['total'], exp['inc'])
-        if w not in ui['sum']:
-            bad.append(f'合計列白話說明不符：{ui["sum"]!r} 預期含 {w!r}')
-    if not ui['sum'].startswith('各列加總 ' + fmt(s)):
-        bad.append(f'各列加總顯示 {ui["sum"][:30]!r}≠{fmt(s)}')
+        if not ui['sumTitle'].startswith(w):            # 完整白話說明放在滑過的提示（e2e 的 sum_why 是前半段）
+            bad.append(f'對帳卡完整說明不符：{ui["sumTitle"]!r} 預期開頭 {w!r}')
+        elif DS.advice_of(ui['sumTitle']) not in ui['sum']:
+            bad.append(f'對帳卡那一句建議不符：{ui["sum"]!r} 預期含 {DS.advice_of(ui["sumTitle"])!r}')
+        dv = DS.sum_diff(amounts, exp['subtotal'], exp['tax'], exp['total'], exp['inc'])
+        if dv is not None and ('相差 ' + fmt(dv)) not in ui['sum']:
+            bad.append(f'對帳卡相差 {ui["sum"]!r} 預期「相差 {fmt(dv)}」')
+    if ('品項加總 ' + fmt(s)) not in ui['sum']:
+        bad.append(f'品項加總顯示 {ui["sum"][:40]!r}≠{fmt(s)}')
+    if exp['total'] is not None and ('單上總額 ' + fmt(exp['total'])) not in ui['sum']:
+        bad.append(f'單上總額顯示 {ui["sum"][:40]!r}≠{fmt(exp["total"])}')
+    nbad = sum(1 for e in exp['lines'] if DS.line_view(e)[2])
+    if (ui['cntBad'] or '') != (f'{nbad} 列沒填完' if nbad else ''):
+        bad.append(f'品項標題「沒填完」標籤 {ui["cntBad"]!r}≠{nbad}')
+    if ui['cntAll'] != f'品項 {len(exp["lines"])} 列':
+        bad.append(f'品項標題 {ui["cntAll"]!r}')
     sw = ui['slipWhy']
     if exp.get('date_note'):
         if (exp['date_note'] + '，請對照照片確認') not in sw:
@@ -749,7 +763,20 @@ def process_slip(page, S, D, M, s, final_cb=None):
     scan(page, '核對頁（貨單詳情）')
     ui = page.evaluate(READ_JS)
     verify_view(f'{lab}：辨識後畫面（旗標顏色、白話說明、合計列）符合預期', ui, rec_exp(s, rec, M))
-    eq(f'{lab}：狀態標籤是「待核對」', ui['badge'], '待核對')
+    eq(f'{lab}：狀態標籤是「不能入帳」（待核對的單，剛開時每列都還沒打勾）', ui['badge'], '不能入帳')
+    if not D.get('only_bad_done'):                     # 新版「只看有問題的」：只剩有問題的列，再按一次全部回來
+        D['only_bad_done'] = True
+        probs = sum(1 for e in rec_exp(s, rec, M)['lines'] if DS.line_view(e)[0])
+        ck(page, '#onlyBad', '只看有問題的（開）')
+        page.wait_for_timeout(200)
+        n_vis = page.evaluate(READ_JS)['visRows']
+        eq(f'{lab}：只看有問題的 → 只剩有問題的列（顏色不是空白）', n_vis, probs)
+        ck(page, '#handEdit', '手寫說明：點開編輯')
+        check(f'{lab}：點「手寫說明」展開輸入框', page.is_visible('#f_hand'))
+        ck(page, '#handEdit', '手寫說明：收起')
+        ck(page, '#onlyBad', '只看有問題的（關）')
+        page.wait_for_timeout(200)
+        eq(f'{lab}：再按一次 → 全部列回來', page.evaluate(READ_JS)['visRows'], len(rec['lines']))
     # 照片檢視
     photo_view_check(page, s)
     # ── 修正 ──
@@ -813,7 +840,10 @@ def process_slip(page, S, D, M, s, final_cb=None):
         ck(page, '#f_taxinc', '勾選／取消「品項金額已含稅」')
     keep_hand = s['inj'].get('hand') != 'clear'
     if rec['hand'] and not keep_hand:
+        ck(page, '#handEdit', '手寫說明：點開編輯')
         page.fill('#f_hand', '')
+        check(f'{lab}：清空手寫說明後黃色提示收掉', page.evaluate("()=>document.getElementById('hwText').textContent")=='', '')
+        ck(page, '#handEdit', '手寫說明：收起')
     st = {'sid': sid, 'brand': b, 'vendor': None if s['vendor_typed'] else s['vendor']['name'], 'vendor_raw': s['vendor_typed'],
           'store_code': s['store']['code'], 'store_name': s['store']['name'], 'status': 'review', 'doc_date': truth_date, 'doc_no': s['doc_no'],
           'subtotal': None if t['subtotal'] is None else float(t['subtotal']), 'tax': None if t['tax'] is None else float(t['tax']),
@@ -844,7 +874,7 @@ def process_slip(page, S, D, M, s, final_cb=None):
     # 沒打勾不能入帳
     exp_block = True
     eq(f'{lab}：未打勾時「入帳」鈕停用', bool(ui['confirmDisabled']), exp_block)
-    want_note = '不能入帳：' + f'{len(st_lines)} 列沒打勾'
+    want_note = f'{len(st_lines)} 列沒打勾，補好才能入帳'
     check(f'{lab}：未打勾時提示「{want_note}」', ui['note'].strip() == want_note, ui['note'])
     for r in range(len(st_lines)):
         ck(page, f'#tb .lcard:nth-child({r + 1}) [data-k="checked"]', '勾選「確認」')
@@ -1056,7 +1086,7 @@ def check_counts(page, S, brand, label):
 def check_list(page, S, D, M, brand, status, slips_by_sid, label):
     page.wait_for_timeout(500)
     rows = page.evaluate("""()=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>({id:e.dataset.id,
-        vendor:e.querySelector('b').innerText, red:!!e.querySelector('.dot'), lines:[...e.children].map(c=>c.innerText.trim())}))""")
+        vendor:e.querySelector('.vn').innerText, dot:e.querySelector('.d').className, lines:[...e.children].map(c=>c.innerText.trim())}))""")
     db = S.q('SELECT id FROM slips WHERE brand_id=? AND status=? ORDER BY uploaded_at, id', brand, status)
     eq(f'{label}：清單貨單與資料庫一致（含排序）', [r['id'] for r in rows], [r['id'] for r in db])
     bad = []
@@ -1069,13 +1099,65 @@ def check_list(page, S, D, M, brand, status, slips_by_sid, label):
         if r['vendor'] != exp_name:
             bad.append(f'{r["id"]} 廠商 {r["vendor"]}≠{exp_name}')
         txt2 = ' | '.join(r['lines'])
-        if (d['store_name'] or '') not in txt2 or (d['doc_date'] or '')[5:] not in txt2:
-            bad.append(f'{r["id"]} 門市／日期')
-        if d['total'] is not None and ('$ ' + fmt(d['total'])) not in txt2:
+        if (d['store_name'] or '') not in txt2 or (d['doc_date'] or '')[5:].replace('-', '/') not in txt2 or r['id'] not in txt2:
+            bad.append(f'{r["id"]} 門市／日期／單號')
+        if d['total'] is not None and ('$' + fmt(d['total'])) not in txt2:
             bad.append(f'{r["id"]} 總額')
-        if status == 'review' and r['red'] != ('SUM_MISMATCH' in d['flags']):
-            bad.append(f'{r["id"]} 紅點 {r["red"]}')
-    check(f'{label}：清單每列的廠商／門市／日期／總額／紅點正確', not bad, '；'.join(bad[:4]))
+        exp_dot = ('d-r' if any(f in DS.RED for f in d['flags']) else ('d-y' if d['flags'] else 'd-g')) if status == 'review' else 'd-n'
+        if exp_dot not in r['dot'].split():
+            bad.append(f'{r["id"]} 顏色點 {r["dot"]}≠{exp_dot}')
+    check(f'{label}：清單每列的廠商／門市／日期／單號／總額／顏色點正確', not bad, '；'.join(bad[:4]))
+    if status == 'review':
+        check_filters(page, rows, f'{label}：篩選標籤與搜尋')
+
+
+def check_filters(page, rows, label):
+    """新版清單的純前端篩選：三色標籤、搜尋、門市下拉（點到每一顆，結果與資料一致）。"""
+    if not rows:
+        return
+    ids = [r['id'] for r in rows]
+    tier = {r['id']: ('r' if 'd-r' in r['dot'] else 'y' if 'd-y' in r['dot'] else 'g') for r in rows}
+    vis = lambda: page.evaluate("()=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id)")
+    cnt = lambda k: int(page.inner_text(f'#chip_{k}').rsplit(' ', 1)[1])
+    bad = []
+    if cnt('all') != len(ids):
+        bad.append(f'全部 {cnt("all")}≠{len(ids)}')
+    for k in ('r', 'y', 'g'):
+        ck(page, f'#chip_{k}', f'篩選標籤「{k}」')
+        want = [i for i in ids if tier[i] == k]
+        if vis() != want or cnt(k) != len(want):
+            bad.append(f'{k}：顯示 {len(vis())}≠{len(want)} 標籤數 {cnt(k)}')
+    ck(page, '#chip_all', '篩選標籤「全部」')
+    if vis() != ids:
+        bad.append('全部：回不到完整清單')
+    vend = rows[0]['vendor']
+    page.fill('#fSearch', vend)
+    want = [r['id'] for r in rows if vend.lower() in (r['vendor'] + ' ' + ' '.join(r['lines'])).lower()]
+    if vis() != want:
+        bad.append(f'搜尋「{vend}」：{len(vis())}≠{len(want)}')
+    page.fill('#fSearch', '不存在的字串')
+    if vis() != []:
+        bad.append('搜尋不到時應該沒有列')
+    page.fill('#fSearch', '')
+    opts = page.evaluate("()=>[...document.querySelectorAll('#fStore option')].map(o=>o.value).filter(Boolean)")
+    mark(page, '#fStore', '門市下拉')
+    if opts:
+        page.select_option('#fStore', opts[0])
+        want = [r['id'] for r in rows if r['lines'][3].split('・')[0] == opts[0]]
+        if vis() != want:
+            bad.append(f'門市「{opts[0]}」：{len(vis())}≠{len(want)}')
+        page.select_option('#fStore', '')
+    if vis() != ids:
+        bad.append('清掉篩選後清單不完整')
+    check(label, not bad, '；'.join(bad[:4]))
+    if len(ids) >= 2:                                  # 下一張／上一張
+        open_slip(page, ids[0])
+        ck(page, '#nextSlip', '下一張 ›')
+        page.wait_for_function("(id)=>document.querySelector('#work h2').textContent===id", arg=ids[1], timeout=10000)
+        eq(f'{label}：「›」下一張換到第 2 張，位置顯示 2 / N', page.inner_text('#posTxt'), f'2 / {len(ids)}')
+        ck(page, '#prevSlip', '上一張 ‹')
+        page.wait_for_function("(id)=>document.querySelector('#work h2').textContent===id", arg=ids[0], timeout=10000)
+        eq(f'{label}：「‹」上一張回第 1 張', page.inner_text('#posTxt'), f'1 / {len(ids)}')
 
 
 def store_returned_check(P, s, reason):
@@ -1122,7 +1204,7 @@ def do_return_flow(P, S, D, M, s, by_sid):
           and page.evaluate("()=>[...document.querySelectorAll('#work input')].every(i=>i.disabled)"))
     scan(page, '核對頁（退回的貨單）')
     ck(page, '#reopenBtn', '重新開放（回到待核對）')
-    page.wait_for_function("()=>document.querySelector('#work .badge')&&document.querySelector('#work .badge').innerText==='待核對'", timeout=15000)
+    page.wait_for_function("()=>document.getElementById('saveBtn')&&document.querySelector('#work .badge')&&document.querySelector('#work .badge').innerText!=='退回重拍'", timeout=15000)
     eq(f'{s["sid"]}：重新開放後回到待核對（退回原因保留在紀錄）', S.q('SELECT status, return_reason FROM slips WHERE id=?', s['sid'])[0], {'status': 'review', 'return_reason': reason})
     nav(page, 'review.html', 'review')
 
@@ -2244,6 +2326,7 @@ def main():
             browser = pw.chromium.launch()
             ctx = new_context(browser)
             P = {'store': ctx.new_page(), 'acc': ctx.new_page(), 'adm': ctx.new_page()}
+            P['acc'].add_init_script("try{sessionStorage.setItem('purchase_rv2','1')}catch(e){}")     # 核對頁新版版面（嵌入管理系統時自動開；獨立網址用這個測試開關開同一套）
             errors = []
             for k, pg in P.items():
                 pg.on('dialog', C.on_dialog)

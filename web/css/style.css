@@ -197,18 +197,26 @@ tr.yellow td{background:var(--yellow-bg)}
 #side{font-family:"Noto Sans TC","PingFang TC",sans-serif}
 @media (min-width:861px) and (hover:hover) and (pointer:fine){#side{zoom:1.25;height:80vh}}  /* 80vh×1.25＝滿版高度 */
 
-/* 嵌入鼎兆元管理系統（?embed=dzy）：側欄（選單、改密碼、登出）交給管理系統；品牌切換與頁內小切換放主欄頂部 */
+/* 嵌入鼎兆元管理系統（?embed=dzy）：側欄（選單、改密碼、登出）交給管理系統；頁面最上面是一排工具列：左＝品牌切換＋各頁篩選、右＝頁內小切換（分段按鈕）。
+   不再畫內頁大標題與說明小字（頁標題與頁頂分頁由管理系統畫，2026-12-19） */
 html.embed #side{display:none}
-html.embed .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding-top:12px}
-html.embed .topbar .ehead{flex:1;min-width:0}
+html.embed .topbar{display:flex;flex-wrap:wrap;align-items:center;gap:8px 12px;padding:12px 16px 8px}
+html.embed .topbar:not(:has(.spick,#esub button,#tbx>*)){display:none}
+html.embed .topbar .tbl{flex:1;min-width:0;display:flex;align-items:center;flex-wrap:wrap;gap:8px 10px}
+html.embed .topbar .tbx{display:contents}
 html.embed .topbar .spick{opacity:1;visibility:visible;flex-direction:row;align-items:center;gap:.5rem;padding:0;color:var(--mute);letter-spacing:0;font-size:calc(.85rem * var(--fz))}
 html.embed .topbar .spick select{color:var(--ink);background:var(--surface);border-color:var(--line);min-height:40px;width:auto}
-.esub{display:flex;gap:6px;flex-wrap:wrap;width:100%}
+/* 頁內小切換：分段按鈕（取代原本品牌色膠囊），選中＝白底凸起 */
+.esub{display:flex;gap:2px;flex:none;background:#e8e8ed;border-radius:10px;padding:3px}
 .esub:empty{display:none}
-.esub button{min-height:40px;padding:0 16px;border-radius:999px;font-weight:700}
-.esub button[aria-selected="true"]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
+.esub button{min-height:40px;padding:0 16px;border-radius:8px;border:0;background:none;font-weight:600;font-size:calc(14px * var(--fz));white-space:nowrap;color:var(--ink)}
+.esub button:hover:not(:disabled){background:rgba(255,255,255,.55);border-color:transparent}
+.esub button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
+@media (max-width:860px){.esub{width:100%}.esub button{flex:1}}
 /* 管理系統新外觀（2026-11-16）：嵌在管理系統且網址帶 ui=new 時（html.embed.ui-new），色票換成管理系統新外觀（Apple 淺灰底、Apple 藍主要按鈕、紅色只給異常）。品牌 logo 色不動。 */
-html.embed.ui-new{--bg:#f5f5f7;--panel:#fafafa;--surface:#fff;--line:#e5e5ea;--faint:#f2f2f7;--ink:#1d1d1f;--sub:#6e6e73;--mute:#6e6e73;--button:#0066cc;--button-ink:#fff;--accent:#0066cc;--red:#d70015;--red-t:#c00012;--red-bg:#fff0f1;--shadow:0 1px 2px rgba(0,0,0,.04);--radius:10px;--card:14px}
+html.embed.ui-new{--bg:#f5f5f7;--panel:#fafafa;--surface:#fff;--line:#e5e5ea;--faint:#f2f2f7;--ink:#1d1d1f;--sub:#6e6e73;--mute:#6e6e73;--button:#0066cc;--button-ink:#fff;--accent:#0066cc;--red:#d70015;--red-t:#c00012;--red-bg:#fff0f1;--shadow:0 1px 2px rgba(0,0,0,.04);--radius:10px;--card:14px;--mono:var(--sans)}
+/* 品牌色（黃、綠、藍…）在嵌入新外觀時一律換成管理系統的藍：主按鈕 #0066cc、選中／強調 #0071e3；!important 才壓得過 theme.js 寫在 <html style> 的品牌色。單號、金額不用等寬字（--mono 改指向一般字型） */
+html.embed.ui-new{--brand:#0066cc!important;--brand-ink:#fff!important}
 html.embed.ui-new body{-webkit-font-smoothing:antialiased}
 /* 電腦版滿版（2026-11-16）：嵌入＋新外觀時拿掉 .page 的 1100px 上限 */
 @media (min-width:861px){html.embed.ui-new .page{max-width:none}}
