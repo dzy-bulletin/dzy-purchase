@@ -106,6 +106,7 @@
   .chip:hover:not(:disabled):not(.on){background:#e8e8ed;border-color:transparent}
   .chip .d{width:9px;height:9px;border-radius:5px;flex:none}
   .d{display:inline-block}
+  .item .d{width:9px;height:9px;border-radius:5px}
   .d-r{background:var(--red)} .d-y{background:#ff9f0a} .d-g{background:#34c759} .d-n{background:#c7c7cc}
   html.rv2 .lside .item{display:grid;grid-template-columns:10px minmax(0,1fr) auto;gap:3px 10px;align-items:center;padding:10px 14px;border-left:3px solid transparent;border-bottom:0;border-top:1px solid var(--faint)}
   html.rv2 .lside .item:first-child{border-top:0}
@@ -156,6 +157,7 @@
   html.rv2 .hw{margin:10px 14px 0;display:flex;align-items:center;gap:6px;background:#fff8e8;border:1px solid #f3dfa9;border-radius:10px;padding:2px 4px 2px 12px;font-size:calc(13.5px * var(--fz));color:var(--yellow-t)}
   html.rv2 .hw .hwt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   html.rv2 .hw.empty{background:none;border:0;padding:0;margin-top:6px}
+  html.rv2 .hw.empty .hwt{display:none}
   html.rv2 .hwedit{margin:6px 14px 0}
   html.rv2 .hwedit input{min-height:38px;font-size:calc(14px * var(--fz))}
   html.rv2 .hand{margin:10px 14px 0;padding:6px 12px;font-size:calc(13.5px * var(--fz))}
@@ -194,8 +196,9 @@
   html.rv2 .lcard .xdel:hover:not(:disabled){background:none;color:var(--red-t)}
   html.rv2 .lcard:hover .xdel,html.rv2 .lcard:focus-within .xdel,html.rv2 .lcard .xdel:focus-visible{opacity:1}
   @media (hover:none){html.rv2 .lcard .xdel{opacity:1}}
-  html.rv2 .lcard .sug{grid-column:auto;margin-top:2px}
-  html.rv2 .lcard .pk .sug button{min-height:26px;padding:0 6px;font-size:calc(12px * var(--fz))}
+  html.rv2 .lcard .pk .sug{margin-top:3px;gap:3px;flex-wrap:wrap}
+  html.rv2 .lcard .pk .sug>span{display:none}
+  html.rv2 .lcard .pk .sug button{min-height:24px;padding:0 4px;font-weight:600;min-width:0;font-size:calc(11.5px * var(--fz));max-width:100%;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   /* 每一列的原因：預設看不到，滑過或點（聚焦）有問題的格子才在該列下方浮出 */
   html.rv2 .lcard .why{position:absolute;left:10px;right:10px;top:100%;z-index:6;margin:0;padding:6px 10px;border-radius:8px;background:#1d1d1f;color:#fff;font-size:calc(12.5px * var(--fz));line-height:1.5;box-shadow:0 4px 14px rgba(0,0,0,.25);opacity:0;pointer-events:none}
   html.rv2 .lcard .why .r,html.rv2 .lcard .why .y,html.rv2 .lcard .why .muted{color:#fff}
@@ -224,7 +227,13 @@
     html.rv2 #app.m-detail .lside{display:none}
     html.rv2 #app.m-detail .work{display:flex}
     html.rv2 .mnote{display:block;margin:0;padding:10px 14px;text-align:center;color:var(--mute);font-size:calc(13px * var(--fz));flex:none;border-top:1px solid var(--faint)}
-    html.rv2 .photo{flex:none;height:34vh;height:34dvh;min-height:200px;min-width:0;width:auto}
+    html.rv2 .photo{flex:none;height:30vh;height:30dvh;min-height:170px;min-width:0;width:auto}
+    html.rv2 body:has(#app.m-detail) .topbar,html.rv2 body:has(#app.m-detail) .rvbar{display:none}
+    html.rv2 .rvtool select{max-width:36%;flex:none}
+    html.rv2 .rvtool .srch{flex:1 1 110px;min-width:0}
+    html.rv2 .ph{flex-wrap:wrap}
+    html.rv2 .dfoot .actions .grow{flex:1 0 100%;order:-1}
+    html.rv2 .dfoot .actions button{flex:1;padding:0 8px;white-space:nowrap}
     html.rv2 .detail{width:auto;flex:none;overflow:visible}
     html.rv2 .dscroll{overflow:visible}
     html.rv2 .dfoot{position:sticky;bottom:0;border-radius:0 0 14px 14px}
@@ -232,7 +241,6 @@
     html.rv2 .ph.mback{border-bottom:0}
     html.rv2 .pn{margin-left:auto}
     html.rv2 .rvbar{padding:8px 12px 0}
-    html.rv2 .rvtool select{max-width:46%}
   }
   @media (max-width:560px){
     html.rv2 .lcard{grid-template-columns:18px repeat(4,minmax(0,1fr)) 40px;grid-template-areas:"no nm nm nm nm x" ". q u p a c";gap:4px 6px;padding:8px 10px}
@@ -442,7 +450,7 @@ function renderV2() {
     (d.status === 'returned' && d.return_reason ? '<div class="msg err">退回原因：' + esc(d.return_reason) + '（要修改請先按「重新開放」）</div>' : '') +
     '<div id="slipWhy" class="why"></div>' +
     '<div class="itwrap"><div class="ih"><h3 id="cntAll">品項</h3><span id="cntBad" class="tg tg-r hidden"></span><span id="cntUnm" class="tg tg-y hidden"></span><button id="onlyBad" type="button" class="lk" aria-pressed="false">只看有問題的</button></div>' +
-    '<div class="it hd" aria-hidden="true"><span class="n">#</span><span>品名（下方是統一品名）</span><span class="n">數量</span><span>單位</span><span class="n">單價</span><span class="n">金額</span><span>✓</span><span></span></div></div>' +
+    '<div class="it hd" aria-hidden="true"><span class="n">#</span><span>品名</span><span class="n">數量</span><span>單位</span><span class="n">單價</span><span class="n">金額</span><span>✓</span><span></span></div></div>' +
     '<div id="tb"></div>' +
     (ro ? '' : '<button id="addLine" type="button">＋ 新增一列</button>') + '</div>' +
     '<div class="dfoot"><div class="actions" id="actions"></div></div></div>';
@@ -518,7 +526,7 @@ function buildRows() {
       var cell = function (k, label, cls, num) { return '<label class="c ' + cls + '"><span class="lt">' + label + '</span><input class="' + (num ? 'num' : '') + '" data-i="' + i + '" data-k="' + k + '" ' + (num ? 'inputmode="decimal" ' : '') + 'placeholder="—" value="' + esc(l[k] == null ? '' : l[k]) + '" ' + dsb + ' aria-label="' + label + '"></label>'; };
       return '<div class="lcard" id="r' + i + '"><span class="no">' + (i + 1) + '</span>' +
         '<div class="nm"><input class="nmi" data-i="' + i + '" data-k="raw_name" value="' + esc(l.raw_name || '') + '" placeholder="單上品名" ' + dsb + ' aria-label="品名（單上寫的）">' +
-        '<div class="pk" data-pk="' + i + '"><input class="pki" data-i="' + i + '" data-k="item" value="' + esc(itemName(l)) + '" placeholder="⚠ 搜尋統一品名" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dd' + i + '" ' + dsb + ' aria-label="統一品名"><div class="dd hidden" role="listbox" id="dd' + i + '" aria-label="統一品名選項"></div><div class="sug"></div></div></div>' +
+        '<div class="pk" data-pk="' + i + '"><input class="pki" data-i="' + i + '" data-k="item" value="' + esc(itemName(l)) + '" placeholder="⚠ 統一品名" autocomplete="off" role="combobox" aria-autocomplete="list" aria-expanded="false" aria-controls="dd' + i + '" ' + dsb + ' aria-label="統一品名"><div class="dd hidden" role="listbox" id="dd' + i + '" aria-label="統一品名選項"></div><div class="sug"></div></div></div>' +
         cell('qty', '數量', 'q', 1) + cell('unit', '單位', 'u') + cell('unit_price', '單價', 'p', 1) + cell('amount', '金額', 'a', 1) +
         '<label class="ckw"><input type="checkbox" data-i="' + i + '" data-k="checked" ' + (l.checked ? 'checked' : '') + ' ' + dsb + ' aria-label="已核對"></label>' +
         (ro ? '<span></span>' : '<button class="xdel" type="button" data-del="' + i + '" aria-label="刪除這列" title="刪除這列">×</button>') +

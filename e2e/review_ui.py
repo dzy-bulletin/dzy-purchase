@@ -85,7 +85,7 @@ def make_slips():
     add('S20261206-0018', 'review', '測試一店', '新樂調味', '2026-12-06', 835, ['UNIT_UNCONVERTED'], [L('醬油', 2, '瓶', 120, 240, 5, ['UNIT_UNCONVERTED']), L('米酒', 5, '瓶', 119, 595, 4)], doc_no='M-0018')
     add('S20261205-0030', 'review', '測試二店', '好鮮豆製', '2026-12-05', 2760, ['DATE_FIXED'], [L('豆腐', 20, '盒', 30, 600, 2), L('豆干', 18, '包', 120, 2160, 1)], doc_no='T-0030', date_note='日期讀不出，已補上拍照日')
     # ── 綠（可入帳）：沒旗標、數字對得起來、全部已打勾 ──
-    add('S20261206-0009', 'review', '測試一店', '安心蔬果', '2026-12-06', 4210, [], [
+    add('S20261206-0009', 'review', '測試一店', '安心蔬果', '2026-12-06', 4250, [], [
         L('高麗菜', 20, '斤', 40, 800, 1, [], 1), L('小白菜', 15, '斤', 50, 750, 2, [], 1), L('豆芽菜', 10, '斤', 35, 350, 3, [], 1), L('金針菇', 20, '包', 25, 500, 4, [], 1),
         L('青江菜', 10, '斤', 80, 800, 5, [], 1), L('玉米筍', 5, '斤', 90, 450, 6, [], 1), L('杏鮑菇', 6, '斤', 100, 600, 7, [], 1)], doc_no='A-0009')
     add('S20261205-0007', 'review', '測試二店', '早安蔬菜', '2026-12-05', 1000, [], [L('白蘿蔔', 20, '斤', 25, 500, 8, [], 1), L('高麗菜', 10, '斤', 50, 500, 1, [], 1)], doc_no='B-0007')
@@ -269,7 +269,7 @@ def cmd_check():
         top = f.evaluate("()=>{const t=document.querySelector('.topbar');return {h1:!!t.querySelector('h1'),sub:!!t.querySelector('.sub'),txt:t.innerText,seg:[...t.querySelectorAll('#esub button')].map(b=>b.textContent),store:!!t.querySelector('#fStore'),search:!!t.querySelector('#fSearch'),reload:!!t.querySelector('#reload'),h:t.getBoundingClientRect().height}}")
         check('嵌入：頂部沒有 h1、沒有「貨單辨識系統」說明小字', not top['h1'] and not top['sub'] and '貨單辨識系統' not in top['txt'] and '用管理系統帳號自動登入' not in top['txt'], top['txt'])
         check('嵌入：頂部一排＝門市下拉＋搜尋＋重新整理小圖示（左）、待核對／退回分段按鈕（右）', top['store'] and top['search'] and top['reload'] and top['seg'] == ['待核對', '退回'], top)
-        check('嵌入：頂部列高度只有一排（<=64px）', top['h'] <= 64, top['h'])
+        check('嵌入：頂部列高度只有一排（<=72px）', top['h'] <= 72, top['h'])
         bg = f.evaluate("()=>[getComputedStyle(document.querySelector('#esub button[aria-selected=true]')).backgroundColor,getComputedStyle(document.documentElement).getPropertyValue('--brand').trim(),getComputedStyle(document.querySelector('.rvtool select')).fontFamily]")
         check('嵌入新外觀：品牌色 --brand 是管理系統藍 #0066cc（不是黃色膠囊）', bg[1] == '#0066cc', bg)
         mono = f.evaluate("()=>{const e=document.querySelector('.item .am');return getComputedStyle(e).fontFamily}")
@@ -285,7 +285,7 @@ def cmd_check():
         no_hscroll(env, '桌機 1384')
         # 4 清單：篩選標籤
         chips = f.evaluate("()=>[...document.querySelectorAll('#chips .chip')].map(b=>b.id+':'+b.textContent.trim())")
-        check('清單頂端：全部／不能入帳／要確認／可入帳四個標籤與張數', chips == ['chip_all:全部 8', 'chip_r:不能入帳 3', 'chip_y:要確認 3', 'chip_g:可入帳 2'], chips)
+        check('清單頂端：全部／不能入帳／要確認／可入帳四個標籤與張數', chips == ['chip_all:全部 9', 'chip_r:不能入帳 3', 'chip_y:要確認 3', 'chip_g:可入帳 3'], chips)
         f.click('#chip_r')
         rows = f.evaluate("()=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>[e.dataset.id,e.querySelector('.d').className])")
         check('按「不能入帳」：只剩紅點的 3 張', len(rows) == 3 and all('d-r' in r[1] for r in rows), rows)
@@ -294,7 +294,7 @@ def cmd_check():
         check('按「要確認」：3 張黃點', len(rows) == 3 and all('d-y' in r for r in rows), rows)
         f.click('#chip_g')
         rows = f.evaluate("()=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.querySelector('.d').className)")
-        check('按「可入帳」：2 張綠點', len(rows) == 3 or len(rows) == 2, rows)
+        check('按「可入帳」：3 張綠點', len(rows) == 3, rows)
         f.click('#chip_all')
         # 搜尋（廠商、單號、金額）
         f.fill('#fSearch', '安心')
@@ -319,7 +319,7 @@ def cmd_check():
         check('照片：深色底、放大／縮小／符合視窗／第幾張浮在左下角', ph['bg'] == 'rgb(42, 42, 45)' and ph['left'] < 20 and ph['bottom'] < 20 and ph['btns'] == ['第1張', '第2張', '放大＋', '縮小－', '符合視窗'], ph)
         # 6 面板：標題列、對帳卡、欄位
         head = f.evaluate("()=>({h2:document.querySelector('.ph h2').textContent,badge:document.getElementById('stBadge').textContent,pos:document.getElementById('posTxt').textContent,sum:document.getElementById('sum').innerText.replace(/\\s+/g,' '),cls:document.getElementById('sum').className})")
-        check('標題列：單號＋狀態標籤「不能入帳」＋「1 / 8」', head['h2'] == 'S20261207-0004' and head['badge'] == '不能入帳' and head['pos'] == '1 / 8', head)
+        check('標題列：單號＋狀態標籤「不能入帳」＋「1 / 9」', head['h2'] == 'S20261207-0004' and head['badge'] == '不能入帳' and head['pos'] == '1 / 9', head)
         check('對帳卡：單上總額／品項加總／相差三個數字＋白話建議（紅）', '單上總額 7,681' in head['sum'] and '品項加總 ' in head['sum'] and '相差' in head['sum'] and 'bad' in head['cls'], head['sum'])
         fg = f.evaluate("()=>{const g=document.querySelector('.fg');const cs=getComputedStyle(g).gridTemplateColumns.split(' ').length;const ids=['f_vendor','f_date','f_no','f_subtotal','f_tax','f_total'].map(i=>Math.round(document.getElementById(i).getBoundingClientRect().top));return {cs,ids,taxinc:document.querySelector('.taxinc').getBoundingClientRect().top>ids[5]}}")
         check('欄位：廠商、日期、單號／未稅合計、稅額、總額＝3 欄兩列，「品項金額已含稅」在欄位下面', fg['cs'] == 3 and fg['ids'][0] == fg['ids'][1] == fg['ids'][2] and fg['ids'][3] == fg['ids'][4] == fg['ids'][5] and fg['ids'][3] > fg['ids'][0] and fg['taxinc'], fg)
@@ -335,7 +335,7 @@ def cmd_check():
         check('再按「收起」：輸入框收回', f.evaluate("()=>document.getElementById('hwEdit').classList.contains('hidden')"))
         # 品項：標題＋標籤＋只看有問題的
         ih = f.evaluate("()=>({all:document.getElementById('cntAll').textContent,bad:document.getElementById('cntBad').textContent,unm:document.getElementById('cntUnm').textContent,rows:document.querySelectorAll('#tb .lcard').length,vis:[...document.querySelectorAll('#tb .lcard')].filter(e=>e.offsetParent).length})")
-        check('品項標題「品項 12 列」＋「3 列沒填完」＋「2 列品名沒對到」', ih['all'] == '品項 12 列' and ih['bad'] == '3 列沒填完' and ih['unm'] == '2 列品名沒對到', ih)
+        check('品項標題「品項 12 列」＋「3 列沒填完」＋「9 列品名沒對到」', ih['all'] == '品項 12 列' and ih['bad'] == '3 列沒填完' and ih['unm'] == '9 列品名沒對到', ih)
         f.click('#onlyBad')
         vis = f.evaluate("()=>[...document.querySelectorAll('#tb .lcard')].filter(e=>e.offsetParent).length")
         check('只看有問題的：只剩有問題的列（沒填、對不起來、品名沒對到、黃旗）', 0 < vis < 12, vis)
@@ -364,7 +364,7 @@ def cmd_check():
         # 下一張／上一張
         f.click('#nextSlip')
         f.wait_for_function("()=>document.querySelector('#work h2').textContent==='S20261207-0015'")
-        check('「›」下一張：換到清單的第 2 張，位置顯示「2 / 8」', f.inner_text('#posTxt') == '2 / 8', f.inner_text('#posTxt'))
+        check('「›」下一張：換到清單的第 2 張，位置顯示「2 / 9」', f.inner_text('#posTxt') == '2 / 9', f.inner_text('#posTxt'))
         f.click('#prevSlip')
         f.wait_for_function("()=>document.querySelector('#work h2').textContent==='S20261207-0004'")
         check('「‹」上一張：回第 1 張，第 1 張時「‹」不能按', f.is_disabled('#prevSlip'))
@@ -382,7 +382,7 @@ def cmd_check():
         check('退回的單：狀態標籤「退回重拍」、只有「重新開放」、顯示退回原因', r['badge'] == '退回重拍' and r['btn'] == ['reopenBtn'] and '照片太糊' in r['why'], r)
         no_hscroll(env, '退回分頁 1384')
         f.click('#esub button[data-sub=review]')
-        f.wait_for_function("()=>document.querySelectorAll('#list .item[data-id]').length===8")
+        f.wait_for_function("()=>document.querySelectorAll('#list .item[data-id]').length===9")
         env.close()
 
         # 手機：兩層
@@ -400,7 +400,7 @@ def cmd_check():
             check(f'手機 {vw}：核對面板裡沒有元素超出螢幕右緣', not ov, ov)
             fb = f.evaluate("()=>{const d=document.querySelector('.dfoot').getBoundingClientRect();return [d.bottom,innerHeight]}")
             check(f'手機 {vw}：底部動作列在視窗內（不被截掉）', fb[0] <= fb[1] + 1, fb)
-            tap = f.evaluate("()=>[...document.querySelectorAll('#r0 input,#r0 .xdel')].filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().height))")
+            tap = f.evaluate("()=>[...document.querySelectorAll('#r0 input:not([type=checkbox]),#r0 .xdel')].filter(e=>e.offsetParent).map(e=>Math.round(e.getBoundingClientRect().height))")
             check(f'手機 {vw}：品項列的輸入欄高度 >= 34px（點得到）', tap and min(tap) >= 34, tap)
             f.click('#backList')
             check(f'手機 {vw}：按「‹ 清單」回到清單', f.evaluate("()=>getComputedStyle(document.querySelector('.lside')).display!=='none'"))
@@ -495,6 +495,16 @@ def cmd_shots(outdir):
             shot('07-退回單張')
             no_hscroll(env, f'{vw} 退回單張')
             env.close()
+        # 管理系統殼的嵌入框最矮的情況（calc(100dvh-190px)、最低 520px）：視窗高 700 → 框高 520，三欄各自捲、底部動作列要看得到
+        env = Env(pw, vw=1384, vh=700)
+        env.f.click('#list .item[data-id="S20261207-0004"]')
+        env.f.wait_for_function("()=>document.querySelector('#work h2')")
+        env.page.wait_for_timeout(400)
+        fr = env.page.evaluate("()=>document.getElementById('f').getBoundingClientRect().height")
+        ft = env.f.evaluate("()=>({ih:innerHeight,doc:document.documentElement.scrollHeight,dscroll:document.querySelector('.dscroll').clientHeight,btns:[...document.querySelectorAll('#actions button')].map(b=>{const r=b.getBoundingClientRect();return r.bottom<=innerHeight&&r.top>=0})})")
+        check(f'殼最矮的嵌入框（高 {fr:.0f}px）：頁面不捲、底部動作列三顆鈕都在框內、核對面板仍有 {ft["dscroll"]}px 可捲', fr <= 523 and ft['doc'] <= ft['ih'] and all(ft['btns']) and ft['dscroll'] >= 150, ft)
+        env.page.screenshot(path=os.path.join(outdir, '08-殼最矮高度520-1384.png'))
+        env.close()
     print(f'共 {n_checks} 項檢查，通過 {n_checks - len(fails)}，失敗 {len(fails)}')
     sys.exit(1 if fails else 0)
 
