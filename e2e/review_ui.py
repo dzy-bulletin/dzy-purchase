@@ -312,7 +312,7 @@ def cmd_check():
         check('門市下拉：只剩該店的單', ids == ['S20261207-0015', 'S20261207-0021', 'S20261205-0030', 'S20261205-0007'], ids)
         f.select_option('#fStore', '')
         # 列內容
-        row = f.evaluate("()=>{const e=document.querySelector('#list .item[data-id=\"S20261207-0004\"]');return {sel:e.classList.contains('sel'),vn:e.querySelector('.vn').textContent,am:e.querySelector('.am').textContent,sm:e.querySelector('.sm').textContent,bg:getComputedStyle(e).backgroundColor,bl:getComputedStyle(e).borderLeftColor}}")
+        row = f.evaluate("()=>{const e=document.querySelector('#list .item[data-id=\"S20261207-0004\"]');return {sel:e.classList.contains('sel'),vn:e.querySelector('.vn').textContent,am:e.querySelector('.am').textContent,sm:e.querySelector('.sb').textContent,bg:getComputedStyle(e).backgroundColor,bl:getComputedStyle(e).borderLeftColor}}")
         check('清單每列：廠商、金額靠右、「門市・日期・單號」小字；選中列藍底＋左藍線', row['sel'] and row['vn'] == '測試蔬果行' and row['am'] == '$7,681' and row['sm'] == '測試一店・12/07・S20261207-0004' and row['bl'] == 'rgb(0, 113, 227)', row)
         # 5 照片
         ph = f.evaluate("()=>{const p=document.querySelector('.photo');const t=document.querySelector('#vtools').getBoundingClientRect(),r=p.getBoundingClientRect();return {bg:getComputedStyle(document.querySelector('#viewer')).backgroundColor,left:t.left-r.left,bottom:r.bottom-t.bottom,btns:[...document.querySelectorAll('#vtools button')].map(b=>b.textContent)}}")
@@ -499,6 +499,22 @@ def cmd_shots(outdir):
     sys.exit(1 if fails else 0)
 
 
+def cmd_diff(fa, fb):
+    """比對兩份 flow 紀錄：方法、路徑（含查詢）、body 逐欄位都要相同。"""
+    A = json.load(open(fa, encoding='utf-8'))['requests']
+    B = json.load(open(fb, encoding='utf-8'))['requests']
+    same = True
+    for i in range(max(len(A), len(B))):
+        a = A[i] if i < len(A) else None
+        b = B[i] if i < len(B) else None
+        ok = a == b
+        same = same and ok
+        t = a or b
+        print(('  = ' if ok else '  ≠ ') + f"{i + 1:>2}. {t['method']:<4} {t['path']}" + ('' if ok else f"\n       舊：{a}\n       新：{b}"))
+    print(f"舊版 {len(A)} 個請求、新版 {len(B)} 個請求；" + ('逐項相同（方法、路徑、body）' if same else '有差異'))
+    sys.exit(0 if same else 1)
+
+
 def main():
     a = sys.argv[1:]
     if not a:
@@ -518,6 +534,8 @@ def main():
         cmd_check()
     elif pos[0] == 'shots':
         cmd_shots(pos[1])
+    elif pos[0] == 'diff':
+        cmd_diff(pos[1], pos[2])
     elif pos[0] == 'flow':
         cmd_flow(pos[1], opt.get('web', WEB), opt.get('ui', 'new'))
 

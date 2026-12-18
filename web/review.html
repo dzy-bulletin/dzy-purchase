@@ -114,8 +114,8 @@
   html.rv2 .lside .item>div:nth-child(n+3){font-family:inherit}
   .item .vn{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
   .item .am{font-weight:700;text-align:right;font-variant-numeric:tabular-nums}
-  .item .sm{grid-column:2/4;color:var(--mute);font-size:calc(12.5px * var(--fz));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-  .item .sm2{grid-column:2/4}
+  .item .sb{grid-column:2/4;color:var(--mute);font-size:calc(12.5px * var(--fz));overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .item button.sm{grid-column:2/4;justify-self:start;margin-top:4px}
   html.rv2 .lside .item.empty{display:block;text-align:center;cursor:default}
   .mnote{display:none}
   html.rv2 .work{gap:12px}
@@ -373,7 +373,7 @@ function renderList() {
   box.innerHTML = SHOWN.length ? SHOWN.map(function (s) {
     var t = review ? slipTier(s) : 'n', dt = (s.doc_date || '').slice(5).replace('-', '/');
     return '<div class="item' + (cur && cur.id === s.id ? ' sel' : '') + '" data-id="' + esc(s.id) + '" tabindex="0"><span class="d d-' + t + '" title="' + esc(TIER[t] || '') + '"></span><span class="vn">' + esc(s.vendor_name || '（未指定）') + '</span><span class="am">' + (s.total != null ? '$' + fmt(s.total) : '') + '</span>' +
-      '<span class="sm">' + esc([s.store_name || s.store_id || '', dt, s.id].filter(Boolean).join('・')) + '</span>' + (STATUS === 'failed' ? '<button class="sm" data-retry="' + esc(s.id) + '">重新辨識</button>' : '') + '</div>';
+      '<span class="sb">' + esc([s.store_name || s.store_id || '', dt, s.id].filter(Boolean).join('・')) + '</span>' + (STATUS === 'failed' ? '<button class="sm" data-retry="' + esc(s.id) + '">重新辨識</button>' : '') + '</div>';
   }).join('') : '<div class="item empty muted">沒有符合的貨單</div>';
   Array.prototype.forEach.call(box.querySelectorAll('[data-retry]'), function (b) { b.onclick = function (ev) { ev.stopPropagation(); doRetry(b.dataset.retry, true); }; });
   Array.prototype.forEach.call(box.querySelectorAll('.item[data-id]'), function (el) {
