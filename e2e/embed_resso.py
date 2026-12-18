@@ -187,7 +187,7 @@ def main():
         fake = FakeApi()
         fake.ident = {'role': 'accountant', 'name': '測試新同仁', 'brands': []}
         ctx, page = open_ctx(browser, fake)
-        check('沒品牌：顯示「尚未指派品牌，請找 Eason」', wait(lambda: shown(page, '尚未指派品牌')))
+        check('沒品牌：顯示「尚未指派品牌」與原因說明', wait(lambda: shown(page, '尚未指派品牌') and shown(page, '請聯絡資訊部到「帳號」頁替你勾選品牌')))
         nap(1.5)
         check('沒品牌：剛兌過券就不再重要（/sso 只 1 次）', fake.sso == 1, fake.sso)
         frame(page).evaluate("()=>location.reload()")                   # 重新整理：sessionStorage 記著沒品牌

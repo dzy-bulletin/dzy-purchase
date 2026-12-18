@@ -10,6 +10,9 @@ var CATS = ['食材', '包材', '雜貨', '其他'];
 var BRAND_NAME = { M: '墨竹亭', C: '央廚', X: '小辛辣', H: '總部' };
 
 var Common = (function () {
+  /* 會計帳號沒有任何品牌（從管理系統第一次進來自動建的帳號）時，畫面上講明原因；後端此時 /review 一律回空清單（不放寬）。 */
+  var NO_BRAND_MSG = '這個帳號還沒設定可以看的品牌，所以看不到貨單。請聯絡資訊部到「帳號」頁替你勾選品牌。';
+  function hasNoBrand() { var s = API.session(); return !!(s && s.role === 'accountant' && !(s.brands || []).length); }
   var ADMIN_KEY = 'purchase_admin_brand';
   function isAdmin() { var s = API.session(); return !!(s && s.role === 'admin'); }
   /* admin 沒有自己的品牌：用頂端列選的品牌當工作品牌（假設後端接受 brand_id 查詢參數／body 欄位） */
@@ -331,7 +334,7 @@ var Common = (function () {
         noBrand = true;
         app.classList.add('hidden');                          // 不動頁面原本的 DOM（各頁腳本載入時會綁按鈕），另放一塊提示
         var nb = $('noBrand') || document.createElement('div'); nb.id = 'noBrand'; nb.className = 'page';
-        nb.innerHTML = '<div class="card"><h2>尚未指派品牌，請找 Eason</h2><p class="muted">你的帳號已建立，但還沒設定可以核對哪個品牌的貨單。Eason 在貨單系統「帳號」頁替你勾選品牌後，重新整理就能使用。</p></div>';
+        nb.innerHTML = '<div class="card"><h2>尚未指派品牌</h2><p class="muted">' + esc(NO_BRAND_MSG) + '</p></div>';
         if (!nb.parentNode) app.parentNode.insertBefore(nb, app);
         if (Embed) { Embed.sync(); Embed.watchBrand(); }
         return;
@@ -361,5 +364,5 @@ var Common = (function () {
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
   function showMsg(boxId, text, cls) { $(boxId).innerHTML = text ? '<div class="msg ' + (cls || 'info') + '" role="status">' + esc(text) + '</div>' : ''; }
 
-  return { isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg };
+  return { NO_BRAND_MSG: NO_BRAND_MSG, hasNoBrand: hasNoBrand, isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg };
 })();
