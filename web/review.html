@@ -599,6 +599,8 @@ function bindPicker(i) {
     var rc = inp.getBoundingClientRect();   // fixed 定位：不被表格的橫向捲動容器裁掉
     dd.style.left = rc.left + 'px'; dd.style.top = (rc.bottom + 2) + 'px'; dd.style.width = Math.max(rc.width, 220) + 'px';
     dd.classList.remove('hidden'); hl = -1; inp.removeAttribute('aria-activedescendant'); setExpanded(inp, true);
+    var dh = dd.getBoundingClientRect().height;   // 下方放不下（核對面板底部、手機）就翻到輸入框上方，不被視窗底邊截掉
+    if (rc.bottom + 2 + dh > window.innerHeight && rc.top - 2 - dh >= 0) dd.style.top = (rc.top - 2 - dh) + 'px';
     dd.onmousedown = function (ev) {
       ev.preventDefault();
       var t = ev.target.closest('div[data-id],div[data-add]'); if (!t) return;
@@ -784,8 +786,8 @@ function update() {
     var bd = $('stBadge');     // 待核對的單：標籤用即時規則（跟入帳鈕同一套）；其他狀態維持狀態字
     if (bd && cur.status === 'review') { var t = blocked ? 'r' : (reds || yel || sf.length || slipRed ? 'y' : 'g'); bd.className = 'badge t-' + t; bd.textContent = TIER[t]; }
     $('cntAll').textContent = '品項 ' + cur.lines.length + ' 列';
-    $('cntBad').textContent = missing + ' 列沒填完'; $('cntBad').classList.toggle('hidden', !missing);
-    $('cntUnm').textContent = unm + ' 列品名沒對到'; $('cntUnm').classList.toggle('hidden', !unm);
+    $('cntBad').textContent = missing ? missing + ' 列沒填完' : ''; $('cntBad').classList.toggle('hidden', !missing);
+    $('cntUnm').textContent = unm ? unm + ' 列品名沒對到' : ''; $('cntUnm').classList.toggle('hidden', !unm);
     syncHand();
   } else if (n && b) n.innerHTML = blocked ? '<div class="muted">不能入帳：' + (missing ? missing + ' 列數量／單價／金額沒填　' : '') + (noTotal ? '沒填總額　' : '') + (unchecked ? unchecked + ' 列沒打勾' : '') + (!cur.lines.length ? '沒有明細' : '') + '</div>'
     : (warn.length ? '<div class="r">提醒：還有 ' + warn.length + ' 項紅色沒對上，確認照片無誤仍可入帳</div>' : '');
