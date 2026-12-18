@@ -213,13 +213,15 @@ html.embed .topbar .spick select{color:var(--ink);background:var(--surface);bord
 .esub button:hover:not(:disabled){background:rgba(255,255,255,.55);border-color:transparent}
 .esub button[aria-selected="true"]{background:#fff;color:var(--ink);box-shadow:0 1px 3px rgba(0,0,0,.14)}
 @media (max-width:860px){.esub{width:100%}.esub button{flex:1}}
-/* 管理系統新外觀（2026-11-16）：嵌在管理系統且網址帶 ui=new 時（html.embed.ui-new），色票換成管理系統新外觀（Apple 淺灰底、Apple 藍主要按鈕、紅色只給異常）。品牌 logo 色不動。 */
+/* 管理系統新外觀（2026-11-16）：嵌在管理系統時（html.embed.ui-new；2026-12-19 起嵌入一律套用，不再看網址的 ui=new），色票換成管理系統新外觀（Apple 淺灰底、Apple 藍主要按鈕、紅色只給異常）。品牌 logo 色不動。 */
 html.embed.ui-new{--bg:#f5f5f7;--panel:#fafafa;--surface:#fff;--line:#e5e5ea;--faint:#f2f2f7;--ink:#1d1d1f;--sub:#6e6e73;--mute:#6e6e73;--button:#0066cc;--button-ink:#fff;--accent:#0066cc;--red:#d70015;--red-t:#c00012;--red-bg:#fff0f1;--shadow:0 1px 2px rgba(0,0,0,.04);--radius:10px;--card:14px;--mono:var(--sans)}
 /* 品牌色（黃、綠、藍…）在嵌入新外觀時一律換成管理系統的藍：主按鈕 #0066cc、選中／強調 #0071e3；!important 才壓得過 theme.js 寫在 <html style> 的品牌色。單號、金額不用等寬字（--mono 改指向一般字型） */
 html.embed.ui-new{--brand:#0066cc!important;--brand-ink:#fff!important}
 html.embed.ui-new body{-webkit-font-smoothing:antialiased}
 /* 電腦版滿版（2026-11-16）：嵌入＋新外觀時拿掉 .page 的 1100px 上限 */
 @media (min-width:861px){html.embed.ui-new .page{max-width:none}}
+/* 手機（2026-12-19）：嵌入新外觀時 .page 不依內容撐寬（價格提醒等表格頁之前會讓整頁橫向捲動）；表格自己在 .tblwrap 內左右滑 */
+@media (max-width:860px){html.embed.ui-new .page{max-width:100%}html.embed.ui-new .tblwrap th,html.embed.ui-new .tblwrap td{white-space:nowrap}}
 
 /* 字體大小（大／特大）：手機窄螢幕上 .page 因為 margin:0 auto 是「依內容撐寬」，裡面有 nowrap 的表頭、長句時會比螢幕寬，字放大後更寬，整頁就左右捲。
    放大時把寬度上限收在容器的 100%（表格本來就包在 .tblwrap 的框內左右滑）。標準段不動（維持改版前的行為，逐像素相同）；≥861px 的新外觀滿版（max-width:none）選擇器權重較高，照舊。 */

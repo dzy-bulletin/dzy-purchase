@@ -174,6 +174,12 @@ class FakeApi:
             return send({'ok': True, 'data': [i for i in ITEMS if not q or q in i['name']]})
         if path == '/items/suggest':
             return send({'ok': True, 'data': [{'id': 1, 'name': '高麗菜'}, {'id': 2, 'name': '小白菜'}]})
+        if path == '/alerts':
+            return send({'ok': True, 'data': [
+                {'created_at': '2026-12-07T03:10:00Z', 'item': '高麗菜', 'vendor': '測試蔬果行', 'store': '測試一店', 'prev_price': 32, 'new_price': 41, 'direction': 'up', 'pct': 28.1, 'slip_id': 'S20261207-0004'},
+                {'created_at': '2026-12-06T02:20:00Z', 'item': '豬五花', 'vendor': '範例肉品', 'store': '測試二店', 'prev_price': 210, 'new_price': 196, 'direction': 'down', 'pct': 6.7, 'slip_id': 'S20261206-0011'}]})
+        if path == '/stores':
+            return send({'ok': True, 'data': [{'id': 1, 'name': '測試一店', 'code': 'T1', 'brand_id': 'X'}, {'id': 2, 'name': '測試二店', 'code': 'T2', 'brand_id': 'X'}]})
         if path == '/vendors':
             return send({'ok': True, 'data': [{'id': 1, 'name': '安心蔬果', 'brand_id': 'X'}]})
         return send({'ok': True, 'data': []})
@@ -214,14 +220,14 @@ def serve_web(webdir):
 
 
 class Env:
-    def __init__(self, pw, web=WEB, ui='new', vw=1384, vh=860, fz=1, role='accountant', hash_='review'):
+    def __init__(self, pw, web=WEB, ui='new', vw=1384, vh=860, fz=1, role='accountant', hash_='review', page_='review.html'):
         self.fake = FakeApi(role)
         self.browser = pw.chromium.launch()
         self.ctx = self.browser.new_context(viewport={'width': vw, 'height': vh})
         self.ctx.route(re.compile(r'^https?://(?!localhost)'), lambda r: r.abort())      # 不連外（字型等）
         self.ctx.route(re.compile('^' + re.escape(API)), self.fake.handle)
         self.ctx.route(re.compile('^' + re.escape(FRAME) + '/'), serve_web(web))
-        src = f'{FRAME}/review.html?embed=dzy&api={API}' + ('&ui=new' if ui == 'new' else '') + (f'&fz={fz}' if fz != 1 else '') + '#' + hash_
+        src = f'{FRAME}/{page_}?embed=dzy&api={API}' + ('&ui=new' if ui == 'new' else '') + (f'&fz={fz}' if fz != 1 else '') + '#' + hash_
         self.ctx.route(re.compile('^' + re.escape(PARENT) + '/'), lambda r: r.fulfill(status=200, headers={'Content-Type': 'text/html; charset=utf-8'}, body=PARENT_HTML % (src, FRAME)))
         self.page = self.ctx.new_page()
         self.dialogs = []
@@ -233,7 +239,10 @@ class Env:
         self.page.on('dialog', on_dialog)
         self.page.goto(PARENT + '/p.html')
         self.f = self.frame()
-        self.f.wait_for_function("()=>{const a=document.getElementById('app');return a&&!a.classList.contains('hidden')&&document.getElementById('list')&&document.getElementById('list').children.length>0}", timeout=15000)
+        if page_ == 'review.html':
+            self.f.wait_for_function("()=>{const a=document.getElementById('app');return a&&!a.classList.contains('hidden')&&document.getElementById('list')&&document.getElementById('list').children.length>0}", timeout=15000)
+        else:
+            self.f.wait_for_function("()=>{const a=document.getElementById('app');return a&&!a.classList.contains('hidden')&&document.querySelector('#body table')}", timeout=15000)
         self.page.wait_for_timeout(300)
 
     def frame(self):
@@ -494,6 +503,13 @@ def cmd_shots(outdir):
             open_slip(env, 'S20261203-0005')
             shot('07-退回單張')
             no_hscroll(env, f'{vw} 退回單張')
+            env.close()
+        # 只換頂部的頁（價格提醒）：頂部同一排工具列、配色換藍，內容不動
+        for vw, vh in ((1384, 860), (390, 800), (320, 720)):
+            env = Env(pw, vw=vw, vh=vh, page_='reports.html', hash_='alerts')
+            env.page.wait_for_timeout(400)
+            env.page.screenshot(path=os.path.join(outdir, f'09-價格提醒只換頂部-{vw}.png'))
+            no_hscroll(env, f'{vw} 價格提醒（只換頂部）')
             env.close()
         # 管理系統殼的嵌入框最矮的情況（calc(100dvh-190px)、最低 520px）：視窗高 700 → 框高 520，三欄各自捲、底部動作列要看得到
         env = Env(pw, vw=1384, vh=700)
