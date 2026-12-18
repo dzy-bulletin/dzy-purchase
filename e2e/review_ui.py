@@ -491,7 +491,7 @@ def cmd_shots(outdir):
             if vw >= 861:
                 scroll_items()
                 vis = f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
-                check(f'1384x{vh} 不能入帳（捲到品項表）：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+                check(f'1384x{vh} 不能入帳（捲到品項表）：品項表至少露出 4 列（實際 {vis} 列）', vis >= 4, vis)
                 shot('02b-不能入帳-品項表')
                 f.evaluate("()=>{document.querySelector('.dscroll').scrollTop=0}")
             if vw >= 861:
@@ -499,14 +499,12 @@ def cmd_shots(outdir):
                 f.hover('#r0 [data-k=qty]')
                 shot('03-不能入帳-滑過原因')
                 scroll_items()
-                shot('04a-只看有問題的-切換前')
                 n0 = f.evaluate("()=>document.querySelectorAll('#tb .lcard[id^=r]').length")
                 f.click('#onlyBad')
                 page.wait_for_timeout(200)
                 n1 = f.evaluate("()=>[...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>r.offsetParent&&getComputedStyle(r).display!=='none').length")
                 check(f'「只看有問題的」前後：{n0} 列 → {n1} 列（只剩有問題的）', 0 < n1 < n0, (n0, n1))
                 scroll_items()
-                shot('04b-只看有問題的-切換後')
                 f.click('#onlyBad')
             else:
                 f.evaluate("()=>{document.querySelector('.work').scrollTo(0, 99999)}")
@@ -521,7 +519,7 @@ def cmd_shots(outdir):
             if vw >= 861:
                 scroll_items()
                 vis = f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
-                check(f'1384x{vh} 可入帳（捲到品項表）：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+                check(f'1384x{vh} 可入帳（捲到品項表）：品項表至少露出 4 列（實際 {vis} 列）', vis >= 4, vis)
                 shot('05b-可入帳-品項表')
             if vw < 861:
                 f.click('#backList')
@@ -538,6 +536,27 @@ def cmd_shots(outdir):
             env.page.wait_for_timeout(400)
             env.page.screenshot(path=os.path.join(outdir, f'09-價格提醒只換頂部-{vw}.png'))
             no_hscroll(env, f'{vw} 價格提醒（只換頂部）')
+            env.close()
+        # 品項表一屏要看 6 列以上：視窗高 1272（同原型截圖高度）；1000 高時有紅旗的單每列約 100px 只露出 4～5 列
+        for sid, nm in (('S20261207-0004', '02c-不能入帳-品項表6列'), ('S20261206-0009', '05c-可入帳-品項表6列')):
+            env = Env(pw, vw=1384, vh=1272)
+            open_slip(env, sid)
+            env.f.evaluate("()=>{const d=document.querySelector('.dscroll'),w=document.querySelector('.itwrap');d.scrollTop+=w.getBoundingClientRect().top-d.getBoundingClientRect().top-2}")
+            env.page.mouse.move(700, 5)
+            env.page.wait_for_timeout(300)
+            vis = env.f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
+            check(f'1384x1272 {sid}：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+            no_hscroll(env, f'1384x1272 {sid}')
+            env.page.screenshot(path=os.path.join(outdir, f'{nm}-1384.png'))
+            if sid == 'S20261207-0004':      # 「只看有問題的」前後：沒問題的列（6、7、…）切換後消失
+                n0 = env.f.evaluate("()=>[...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>r.offsetParent).length")
+                env.page.screenshot(path=os.path.join(outdir, '04a-只看有問題的-切換前-1384.png'))
+                env.f.click('#onlyBad')
+                env.page.mouse.move(700, 5)
+                env.page.wait_for_timeout(300)
+                n1 = env.f.evaluate("()=>[...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>r.offsetParent).length")
+                check(f'1384x1272 「只看有問題的」：{n0} 列 → {n1} 列，截圖前後各一張', 0 < n1 < n0, (n0, n1))
+                env.page.screenshot(path=os.path.join(outdir, '04b-只看有問題的-切換後-1384.png'))
             env.close()
         # 管理系統殼的嵌入框最矮的情況（calc(100dvh-190px)、最低 520px）：視窗高 700 → 框高 520，三欄各自捲、底部動作列要看得到
         env = Env(pw, vw=1384, vh=700)
