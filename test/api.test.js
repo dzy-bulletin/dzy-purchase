@@ -5,7 +5,7 @@ const fs = require('fs');
 const path = require('path');
 const { startApp, PASS, uuid } = require('./helpers');
 
-const AI = (o) => JSON.stringify(Object.assign({ vendor: '測試肉品行', date: '2026-10-01', doc_no: 'A1', lines: [{ name: '範例肉末', qty: '120', unit: '', unit_price: '45', amount: '54' }],
+const AI = (o) => JSON.stringify(Object.assign({ vendor: '測試肉品行', date: today(), doc_no: 'A1', lines: [{ name: '範例肉末', qty: '120', unit: '', unit_price: '45', amount: '54' }],
   subtotal: '', tax: '', total: '5400', handwritten_changes: '' }, o));
 const today = () => new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10);
 
