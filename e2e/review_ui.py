@@ -401,10 +401,14 @@ def cmd_check():
             st = f.evaluate("()=>({lside:getComputedStyle(document.querySelector('.lside')).display,work:getComputedStyle(document.getElementById('work')).display,note:document.querySelector('.mnote').innerText,chips:document.querySelectorAll('#chips .chip').length,search:!!document.getElementById('fSearch').offsetParent})")
             check(f'手機 {vw}：先只看清單（搜尋＋篩選標籤＋卡片），註明逐列核對建議用電腦', st['lside'] != 'none' and st['work'] == 'none' and st['chips'] == 4 and st['search'] and '逐列核對建議用電腦' in st['note'], st)
             no_hscroll(env, f'手機 {vw} 清單')
+            ph = f.evaluate("()=>{const i=document.getElementById('fSearch'),c=document.createElement('canvas').getContext('2d'),cs=getComputedStyle(i);c.font=cs.fontSize+' '+cs.fontFamily;return {ph:i.placeholder,w:i.clientWidth,tw:c.measureText(i.placeholder).width}}")
+            check(f'手機 {vw}：搜尋框提示字不被截（提示「{ph["ph"]}」寬 {ph["tw"]:.0f} <= 框 {ph["w"]}）', ph['tw'] <= ph['w'] - 8, ph)
             open_slip(env, 'S20261207-0004')
             st = f.evaluate("()=>({lside:getComputedStyle(document.querySelector('.lside')).display,work:getComputedStyle(document.getElementById('work')).display,back:!!document.getElementById('backList').offsetParent})")
             check(f'手機 {vw}：點進去變成照片＋核對面板，有「‹ 清單」', st['lside'] == 'none' and st['work'] != 'none' and st['back'], st)
             no_hscroll(env, f'手機 {vw} 單張')
+            th = f.evaluate("()=>{const h=document.querySelector('.ph h2');return {txt:h.textContent,full:h.scrollWidth<=h.clientWidth,lines:Math.round(h.getBoundingClientRect().height/parseFloat(getComputedStyle(h).lineHeight||20))}}")
+            check(f'手機 {vw}：單張標題的單號完整可讀（不被「…」截掉）{th["txt"]}', th['full'] and '…' not in th['txt'], th)
             ov = f.evaluate("()=>[...document.querySelectorAll('#work *')].filter(e=>e.offsetParent&&e.getBoundingClientRect().right>innerWidth+1).map(e=>e.tagName+'.'+e.className).slice(0,5)")
             check(f'手機 {vw}：核對面板裡沒有元素超出螢幕右緣', not ov, ov)
             fb = f.evaluate("()=>{const d=document.querySelector('.dfoot').getBoundingClientRect();return [d.bottom,innerHeight]}")
@@ -467,7 +471,7 @@ def cmd_flow(out, web=WEB, ui='new'):
 def cmd_shots(outdir):
     os.makedirs(outdir, exist_ok=True)
     with sync_playwright() as pw:
-        for vw, vh in ((1384, 860), (390, 800), (320, 720)):
+        for vw, vh in ((1384, 1000), (390, 800), (320, 720)):
             env = Env(pw, vw=vw, vh=vh)
             f, page = env.f, env.page
 
@@ -480,10 +484,20 @@ def cmd_shots(outdir):
             shot('02-不能入帳')
             no_hscroll(env, f'{vw} 不能入帳')
             if vw >= 861:
+                vis = f.evaluate("()=>{const t=document.querySelector('.dfoot').getBoundingClientRect().top,b=document.querySelector('.dscroll').getBoundingClientRect();return [...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>{const x=r.getBoundingClientRect();return x.top>=b.top&&x.bottom<=t}).length}")
+                check(f'1384x{vh} 不能入帳：品項表至少露出 6 列（實際 {vis} 列）', vis >= 6, vis)
+            if vw >= 861:
                 f.hover('#r0 [data-k=qty]')
                 shot('03-不能入帳-滑過原因')
+                page.mouse.move(700, 5)
+                shot('04a-只看有問題的-切換前')
+                n0 = f.evaluate("()=>document.querySelectorAll('#tb .lcard[id^=r]').length")
                 f.click('#onlyBad')
-                shot('04-只看有問題的')
+                page.wait_for_timeout(200)
+                n1 = f.evaluate("()=>[...document.querySelectorAll('#tb .lcard[id^=r]')].filter(r=>r.offsetParent&&getComputedStyle(r).display!=='none').length")
+                check(f'「只看有問題的」前後：{n0} 列 → {n1} 列（只剩有問題的）', 0 < n1 < n0, (n0, n1))
+                page.mouse.move(700, 5)
+                shot('04b-只看有問題的-切換後')
                 f.click('#onlyBad')
             else:
                 f.evaluate("()=>{document.querySelector('.work').scrollTo(0, 99999)}")

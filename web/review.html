@@ -231,7 +231,11 @@
     html.rv2 body:has(#app.m-detail) .topbar,html.rv2 body:has(#app.m-detail) .rvbar{display:none}
     html.rv2 .rvtool select{max-width:36%;flex:none}
     html.rv2 .rvtool .srch{flex:1 1 110px;min-width:0}
-    html.rv2 .ph{flex-wrap:wrap}
+    html.rv2 .ph{flex-wrap:wrap;row-gap:0}
+    html.rv2 .ph .back{order:0}
+    html.rv2 .ph .badge{order:1}
+    html.rv2 .ph .pn{order:2;margin-left:auto}
+    html.rv2 .ph h2{order:3;flex:1 0 100%;white-space:normal;overflow:visible;overflow-wrap:anywhere;font-size:calc(16px * var(--fz));padding-bottom:2px}
     html.rv2 .dfoot .actions .grow{flex:1 0 100%;order:-1}
     html.rv2 .dfoot .actions button{flex:1;padding:0 8px;white-space:nowrap}
     html.rv2 .detail{width:auto;flex:none;overflow:visible}
@@ -404,6 +408,9 @@ function buildBar() {
     '<label class="srch"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg><input id="fSearch" type="search" placeholder="找廠商、單號、金額" aria-label="搜尋貨單（廠商、單號、金額）" autocomplete="off"></label></div>';
   var rb = $('reload'); rb.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 11a8 8 0 1 0-2.3 5.7"/><path d="M20 4v7h-7"/></svg>';
   rb.setAttribute('aria-label', '重新整理清單'); rb.title = '重新整理'; rb.classList.remove('sm'); host.querySelector('.rvtool').appendChild(rb);
+  var mq = window.matchMedia ? window.matchMedia('(max-width:560px)') : null, fs = $('fSearch');   // 手機提示字改短，不被截
+  function srchHint() { fs.placeholder = mq && mq.matches ? '搜尋' : '找廠商、單號、金額'; }
+  srchHint(); if (mq && mq.addEventListener) mq.addEventListener('change', srchHint);
   $('fStore').onchange = function () { FILT.store = this.value; renderList(); };
   $('fSearch').oninput = function () { FILT.q = this.value; renderList(); };
   $('chips').onclick = function (ev) { var b = ev.target.closest('[data-cat]'); if (!b) return; FILT.cat = b.dataset.cat; renderList(); };
