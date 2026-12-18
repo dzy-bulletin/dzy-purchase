@@ -10,6 +10,9 @@ var CATS = ['食材', '包材', '雜貨', '其他'];
 var BRAND_NAME = { M: '墨竹亭', C: '央廚', X: '小辛辣', H: '總部' };
 
 var Common = (function () {
+  /* 會計帳號沒有任何品牌（從管理系統第一次進來自動建的帳號）時，畫面上講明原因；後端此時 /review 一律回空清單（不放寬）。 */
+  var NO_BRAND_MSG = '這個帳號還沒設定可以看的品牌，所以看不到貨單。請聯絡資訊部到「帳號」頁替你勾選品牌。';
+  function hasNoBrand() { var s = API.session(); return !!(s && s.role === 'accountant' && !(s.brands || []).length); }
   var ADMIN_KEY = 'purchase_admin_brand';
   function isAdmin() { var s = API.session(); return !!(s && s.role === 'admin'); }
   /* admin 沒有自己的品牌：用頂端列選的品牌當工作品牌（假設後端接受 brand_id 查詢參數／body 欄位） */
@@ -223,7 +226,9 @@ var Common = (function () {
   /* 頁面頂部大標題＋副標（核對／報表／設定頁，放在主欄最上方；品牌由側欄品牌區呈現） */
   function topbarHTML(o, s) {
     var b = s.role === 'admin' ? null : s.brand_id, nm = (BRAND_NAME[b]) || '';
-    if (API.embed) return '<header class="topbar"><div class="ehead"><h1>' + esc(o.title) + '</h1><div class="sub">貨單辨識系統' + (nm ? '｜' + esc(nm) : '') + '</div></div>' + pickerHTML(s) + '<div id="esub" class="esub" role="tablist" aria-label="頁內切換"></div></header>';
+    /* 嵌入管理系統：頁頂分頁與頁標題由管理系統畫，這裡不再重複大標題與說明小字（2026-12-19），直接從一排工具列開始：
+       左＝品牌切換＋各頁自己放的篩選（#tbx）、右＝這頁的切換（分段按鈕 #esub） */
+    if (API.embed) return '<header class="topbar"><div class="tbl">' + pickerHTML(s) + '<div id="tbx" class="tbx"></div></div><div id="esub" class="esub" role="tablist" aria-label="頁內切換"></div></header>';
     return '<header class="topbar"><h1>' + esc(o.title) + '</h1><div class="sub">貨單辨識系統' + (nm ? '｜' + esc(nm) : '') + '</div></header>';
   }
 
@@ -331,7 +336,7 @@ var Common = (function () {
         noBrand = true;
         app.classList.add('hidden');                          // 不動頁面原本的 DOM（各頁腳本載入時會綁按鈕），另放一塊提示
         var nb = $('noBrand') || document.createElement('div'); nb.id = 'noBrand'; nb.className = 'page';
-        nb.innerHTML = '<div class="card"><h2>尚未指派品牌，請找 Eason</h2><p class="muted">你的帳號已建立，但還沒設定可以核對哪個品牌的貨單。Eason 在貨單系統「帳號」頁替你勾選品牌後，重新整理就能使用。</p></div>';
+        nb.innerHTML = '<div class="card"><h2>尚未指派品牌</h2><p class="muted">' + esc(NO_BRAND_MSG) + '</p></div>';
         if (!nb.parentNode) app.parentNode.insertBefore(nb, app);
         if (Embed) { Embed.sync(); Embed.watchBrand(); }
         return;
@@ -339,9 +344,13 @@ var Common = (function () {
       if (Embed) Embed.loadBadges();
       o.onReady(s);
     }
+    /* 嵌在管理系統裡一律是新外觀（2026-12-19 起：html.ui-new 色票＋html.rv2 核對頁新版版面），不再看網址有沒有 ui=new（管理系統不用改任何東西）。
+       e2e 在獨立網址用 sessionStorage purchase_rv2=1 開同一套版面（測試開關，正式使用不會碰到）。獨立網址平常維持舊版面與品牌色 */
+    var rv2Hook = false;
+    try { rv2Hook = sessionStorage.getItem('purchase_rv2') === '1'; } catch (e) { /* 沒有 sessionStorage 就當沒開 */ }
+    if (API.embed || rv2Hook) document.documentElement.classList.add('rv2');
     if (API.embed) {
-      document.documentElement.classList.add('embed');
-      if (/(?:^|[?&])ui=new(?:&|#|$)/.test(location.search)) document.documentElement.classList.add('ui-new');   // 管理系統新外觀（2026-11-16，style.css 最後一段）
+      document.documentElement.classList.add('embed', 'ui-new');
       Embed = makeEmbed({ start: function () { start(); }, wait: showEmbedWait, started: function () { return started; } });
     }
     // 嵌入 session 失效（過期、admin 改了角色／品牌）：自動向管理系統重要一次入場券，失敗才顯示原因
@@ -361,5 +370,5 @@ var Common = (function () {
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
   function showMsg(boxId, text, cls) { $(boxId).innerHTML = text ? '<div class="msg ' + (cls || 'info') + '" role="status">' + esc(text) + '</div>' : ''; }
 
-  return { isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg };
+  return { NO_BRAND_MSG: NO_BRAND_MSG, hasNoBrand: hasNoBrand, isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg };
 })();

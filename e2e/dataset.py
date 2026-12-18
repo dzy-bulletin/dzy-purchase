@@ -131,6 +131,27 @@ def sum_why(lines_amounts, subtotal, tax, total, inc):
     return '品項加總 %s，但單上的未稅合計是 %s，差 %s。' % (fmt(s), fmt(subtotal), fmt(r2(abs(s - subtotal))))
 
 
+def sum_diff(lines_amounts, subtotal, tax, total, inc):
+    """新版對帳卡「相差」的預期值（不相符時；與 sum_why 同一套分支）。"""
+    s, ok, missing = sum_check(lines_amounts, subtotal, tax, total, inc)
+    if ok or missing or total is None:
+        return None
+    if inc:
+        if (tax is not None and tax >= total) or not money_eq(s, total):
+            return r2(abs(s - total))
+        return r2(abs(r2((subtotal or 0) + (tax or 0)) - total))
+    should = r2(s + (tax or 0))
+    if not money_eq(should, total):
+        return r2(abs(should - total))
+    return r2(abs(s - (subtotal or 0)))
+
+
+def advice_of(w):
+    """新版對帳卡那一句白話建議：說明裡第一句是數字（卡片上已有三個大數字），只留後面的；只有一句就整句留。"""
+    p = [x for x in w.split('。') if x]
+    return '。'.join(p[1:]) + '。' if len(p) > 1 else w
+
+
 FLAG_TEXT = {
     'AMOUNT_FIXED': '金額漏零，已改用數量×單價', 'AMOUNT_MISMATCH': '數量×單價≠金額', 'PRICE_MISSING': '缺單價',
     'HANDWRITTEN': '有手寫修改', 'ITEM_UNMAPPED': '品名還沒對到統一品名', 'UNIT_UNCONVERTED': '這個單位還沒設定換算',
