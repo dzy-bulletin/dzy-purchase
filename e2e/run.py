@@ -460,6 +460,9 @@ def ui_upload(page, S, D, s, how='normal'):
     return s['sid']
 
 
+PV = {'clicked': False, 'multi': False}   # 預覽視窗已點過／已看過多張的上一張下一張（整輪共用）
+
+
 def preview_check(page, s, n):
     """「我的上傳」每筆有縮圖＝剛上傳的那張照片；點開可看全部照片（2026-10-07）。"""
     sid = s['sid']
@@ -469,8 +472,11 @@ def preview_check(page, s, n):
     dims = page.evaluate(f"""()=>{{const i=document.querySelector('{sel} img');return [i.naturalWidth,i.naturalHeight]}}""")
     eq(f'{sid}：「我的上傳」縮圖就是剛上傳的第 1 張照片（尺寸）', tuple(dims), tuple(s['dims']))
     eq(f'{sid}：縮圖標的張數', page.evaluate(f"""()=>+document.querySelector('{sel}').dataset.n"""), n)
-    if s.get('idx', 0) != 0 and (n < 2 or s.get('viewer_done')):
+    # 至少點一次縮圖（任一張）、且至少看過一次多張照片的上一張／下一張；其餘不重複點。
+    # 不能只靠 idx==0：某些種子（例 9090）走介面上傳的貨單裡沒有 idx 0、也沒有 2 張以上的，縮圖就整輪沒被點到（按鈕稽核漏測）。
+    if PV['clicked'] and (n < 2 or PV['multi']):
         return
+    PV['clicked'] = True
     ck(page, sel, '我的上傳：點縮圖看照片')
     page.wait_for_function("()=>{const i=document.getElementById('vImg');return !document.getElementById('viewer').classList.contains('hidden')&&i.complete&&i.naturalWidth>0}", timeout=15000)
     eq(f'{sid}：預覽視窗標題', txt(page, '#vTitle').strip(), f'{sid}\u3000第 1 / {n} 張')
@@ -478,7 +484,7 @@ def preview_check(page, s, n):
     eq(f'{sid}：預覽視窗第 1 張照片（尺寸）', tuple(dims), tuple(s['dims']))
     scan(page, '照片預覽視窗')
     if n >= 2:
-        s['viewer_done'] = True
+        PV['multi'] = True
         ck(page, '#vNext', '預覽：下一張')
         page.wait_for_function("()=>/第 2 張/.test(document.getElementById('vImg').alt)", timeout=15000)
         check(f'{sid}：按「下一張」換到第 2 張', txt(page, '#vTitle').strip() == f'{sid}\u3000第 2 / {n} 張', txt(page, '#vTitle'))
