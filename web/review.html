@@ -81,7 +81,10 @@
   .pk .dd .add{border-top:1px solid var(--line);color:var(--accent);font-weight:500}
   .pk .dd small{color:var(--sub)}
   .ov{position:fixed;inset:0;background:rgba(44,42,41,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
-  .ov .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:1.2rem;width:100%;max-width:400px}
+  .ov .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:1.2rem;width:100%;max-width:400px;max-height:90vh;max-height:calc(100dvh - 2rem);overflow:auto}
+  .ov .box.unsel{display:flex;flex-direction:column;overflow:hidden}   /* 未選定提醒窗：內文區自己捲，按鈕列固定在窗底 */
+  .ov .box.unsel .ubody{overflow:auto;min-height:0;flex:1 1 auto}
+  .ov .box.unsel .row{flex:none}
   @media (max-width:1400px){.lside{width:180px}}
   @media (max-width:860px){body{overflow:auto;height:auto}#shell{flex:none}.main,.work{flex-direction:column}.lside{width:auto;border-right:0;border-bottom:1px solid var(--line);max-height:220px}.photo{width:auto;flex:none;min-height:300px;border-right:0}.dscroll{overflow:visible}.dfoot{position:sticky;bottom:0}}
 </style>
@@ -495,9 +498,9 @@ function askUnselected(un, warns) {
       var l = cur.lines[u.i], raw = (l.raw_name || '').trim();
       return '<li>第 ' + (u.i + 1) + ' 列「' + esc(u.typed) + '」' + (l.item_id ? '：入帳時仍用原本選的「' + esc(itemName(l)) + '」' : (raw ? '：入帳時會改用單上品名「' + esc(raw) + '」' : '：這列單上品名是空的')) + '</li>';
     }).join('');
-    $('ovHost').innerHTML = '<div class="ov" role="dialog" aria-modal="true" aria-label="統一品名還沒選定"><div class="box"><h2>有 ' + un.length + ' 列統一品名還沒選定</h2>' +
-      '<p style="line-height:1.6">下面的統一品名只打了字，沒有從清單點選，<b>這樣不會存</b>：</p><ul id="unselList" style="line-height:1.7;padding-left:1.2rem;margin:.4rem 0">' + rows + '</ul>' +
-      (warns.length ? '<p class="r" style="line-height:1.6;margin-top:.6rem">另外還有 ' + warns.length + ' 項紅色提醒沒對上：</p><ul style="line-height:1.7;padding-left:1.2rem;margin:.2rem 0">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="muted">成本與損益以各列金額為準。</p>' : '') +
+    $('ovHost').innerHTML = '<div class="ov" role="dialog" aria-modal="true" aria-label="統一品名還沒選定"><div class="box unsel"><h2 style="flex:none">有 ' + un.length + ' 列統一品名還沒選定</h2>' +
+      '<div class="ubody"><p style="line-height:1.6">下面的統一品名只打了字，沒有從清單點選，<b>這樣不會存</b>：</p><ul id="unselList" style="line-height:1.7;padding-left:1.2rem;margin:.4rem 0">' + rows + '</ul>' +
+      (warns.length ? '<p class="r" style="line-height:1.6;margin-top:.6rem">另外還有 ' + warns.length + ' 項紅色提醒沒對上：</p><ul style="line-height:1.7;padding-left:1.2rem;margin:.2rem 0">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="muted">成本與損益以各列金額為準。</p>' : '') + '</div>' +
       '<div class="row" style="margin-top:1rem"><button id="unselBack" type="button" class="primary">回去選</button><button id="unselGo" type="button">照樣入帳</button></div></div></div>';
     $('unselBack').focus();
     function done(v) { document.removeEventListener('keydown', onEsc); $('ovHost').innerHTML = ''; resolve(v); }
