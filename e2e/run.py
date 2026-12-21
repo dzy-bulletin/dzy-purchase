@@ -729,6 +729,50 @@ def preview_text(M, st):
     return ('將自動建立：' + '；'.join(parts) + '\n\n確定入帳？') if parts else None
 
 
+def unsel_save_flow(page, S, sid, lab, st):
+    """第 1 列統一品名打字不點選 → 按「儲存」：跳同一個提醒窗（按鈕改「回去選」／「照樣儲存」、文字說打的字不會存）；
+    「回去選」不儲存、游標回到那一格、字還在；再按儲存 →「照樣儲存」→ 存成功、該列 item_id 與單上品名都沒變。
+    另：沒有未選定列時按儲存不跳窗（日期錯誤那顆儲存、改回總額那顆儲存都是這個情況，順便由它們涵蓋）。"""
+    typed = '虛構未選品名' + str(random.randint(100, 999))
+    inp = '[data-pk="0"] input'
+    row = lambda: S.q('SELECT item_id, raw_name FROM slip_lines WHERE slip_id=? ORDER BY seq LIMIT 1', sid)[0]
+    before = (row()['item_id'], row()['raw_name'])
+    had_item = before[0] is not None
+    page.wait_for_timeout(800)
+    page.click(inp)
+    page.fill(inp, typed)
+    DLG['log'].clear()
+    ck(page, '#saveBtn', '儲存（統一品名未選定）')
+    page.wait_for_selector('#unselBack', timeout=5000)
+    t = txt(page, '.ov .box')
+    check(f'{lab}：儲存時跳未選定提醒窗，列出第 1 列與打的字', '第 1 列「' + typed + '」' in t, t[:200])
+    check(f'{lab}：儲存版說明打的字不會存、統一品名維持原本（或空白）', '照樣儲存的話，這幾列打的字不會存下來，統一品名維持原本（或空白）' in t and ('維持原本選的' if had_item else '維持空白') in t and '入帳' not in t, t[:300])
+    check(f'{lab}：儲存版按鈕文字是「回去選」「照樣儲存」', txt(page, '#unselBack') == '回去選' and txt(page, '#unselGo') == '照樣儲存', (txt(page, '#unselBack'), txt(page, '#unselGo')))
+    if os.environ.get('UNSEL_SAVE_SHOTS'):
+        d = os.environ['UNSEL_SAVE_SHOTS']; os.makedirs(d, exist_ok=True)
+        for w, h in ((1280, 700), (390, 740)):
+            page.set_viewport_size({'width': w, 'height': h}); page.wait_for_timeout(500)
+            page.screenshot(path=f'{d}/save-warn-{w}x{h}.png')
+        page.set_viewport_size({'width': 1366, 'height': 900}); page.wait_for_timeout(300)
+    check(f'{lab}：儲存版提醒窗預設焦點在「回去選」', page.evaluate("()=>document.activeElement&&document.activeElement.id")=='unselBack')
+    ck(page, '#unselBack', '統一品名未選定：回去選（儲存版）')
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(300)
+    foc = page.evaluate("()=>{const a=document.activeElement;return {pk:a&&a.closest&&a.closest('[data-pk]')?a.closest('[data-pk]').dataset.pk:null,v:a&&a.value}}")
+    check(f'{lab}：儲存版「回去選」後游標回到第 1 列統一品名框且打的字還在', foc['pk'] == '0' and foc['v'] == typed, foc)
+    eq(f'{lab}：儲存版「回去選」＝沒有存（資料庫該列不變）', (row()['item_id'], row()['raw_name']), before)
+    check(f'{lab}：儲存版回去選沒有跳原生確認窗', not DLG['log'], DLG['log'])
+    ck(page, '#saveBtn', '儲存（再按一次）')
+    page.wait_for_selector('#unselGo', timeout=5000)
+    ck(page, '#unselGo', '統一品名未選定：照樣儲存')
+    page.wait_for_function("()=>document.getElementById('actMsg')&&document.getElementById('actMsg').innerText.indexOf('已儲存')>=0", timeout=15000)
+    check(f'{lab}：照樣儲存後提醒窗已關', page.query_selector('#unselBack') is None)
+    eq(f'{lab}：照樣儲存後該列統一品名與單上品名都沒變', (row()['item_id'], row()['raw_name']), before)
+    eq(f'{lab}：照樣儲存不等於入帳', S.q('SELECT status FROM slips WHERE id=?', sid)[0]['status'], 'review')
+    check(f'{lab}：照樣儲存的過程沒有跳原生確認窗', not DLG['log'], DLG['log'])
+    page.wait_for_timeout(500)
+
+
 def unsel_flow(page, S, sid, lab, st):
     """第 1 列統一品名打字不點選 → 按入帳：跳「還沒選定」提醒（同時有紅色提醒時列在同一窗）；
     「回去選」不入帳且游標回到那一格、字還在；再按「照樣入帳」→ 入帳成功（這一步就是這張單真正的入帳）。"""
@@ -947,6 +991,7 @@ def process_slip(page, S, D, M, s, final_cb=None):
     via_unsel = False
     if not D.get('unsel_done'):                     # 統一品名打了字沒選定 → 入帳前提醒（2026-12-21，只提醒不擋）
         D['unsel_done'] = True
+        unsel_save_flow(page, S, sid, lab, st)
         via_unsel = unsel_flow(page, S, sid, lab, st)
     if not via_unsel:
         ck(page, '#confirmBtn', '入帳')
