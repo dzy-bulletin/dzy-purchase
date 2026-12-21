@@ -80,6 +80,7 @@
   .pk .dd div:hover,.pk .dd div.hl{background:var(--faint)}
   .pk .dd .add{border-top:1px solid var(--line);color:var(--accent);font-weight:500}
   .pk .dd small{color:var(--sub)}
+  #work[inert]{opacity:.7}   /* 動作送出中：整個工作區鎖住（見 enter／lockEdit） */
   .ov{position:fixed;inset:0;background:rgba(44,42,41,.35);display:flex;align-items:center;justify-content:center;z-index:50;padding:1rem}
   .ov .box{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);padding:1.2rem;width:100%;max-width:400px;max-height:90vh;max-height:calc(100dvh - 2rem);overflow:auto}
   .ov .box.unsel{display:flex;flex-direction:column;overflow:hidden}   /* 未選定提醒窗：內文區自己捲，按鈕列固定在窗底 */
@@ -125,6 +126,13 @@ var STATUSES = { review: '待核對', returned: '退回', confirmed: '已入帳'
 var STATUS = 'review';
 var cur = null;      // 目前貨單（可編輯副本）
 var dirty = false;
+/* 動作執行鎖（2026-12-21）：儲存／入帳／退回／重新開放／取消入帳／重新辨識只准同時一個；
+   進到「送後端」階段就把整個工作區 inert（不能點、不能打字、不能對焦），回應回來前不會有人改明細，回應也就不會蓋掉後續修改。
+   動作進行中不准切單據／切側欄狀態（提示「處理中，請稍候」），所以 cur 不會在 await 之間換成別張。 */
+var busy = false, openSeq = 0;
+function enter() { if (busy) { say('處理中，請稍候', 'info'); return false; } busy = true; return true; }
+function leave() { busy = false; var w = $('work'); if (w) w.inert = false; }
+function lockEdit() { var w = $('work'); if (w) w.inert = true; }
 var ITEMS = {};      // id → {id,name,category,base_unit}（品名快取，用來顯示 item_id 對應的名字）
 var sugCache = {};   // vendor_id|raw → 建議清單
 
@@ -138,8 +146,9 @@ $('reload').onclick = function () { loadList(); };
 /* 側欄切換狀態只改 hash（review.html#returned…），這裡接手 */
 function setStatus(k) {
   if (!STATUSES[k] || k === STATUS) return;
+  if (busy) { location.hash = STATUS; say('處理中，請稍候', 'info'); return; }
   if (!leaveOk()) { location.hash = STATUS; return; }
-  STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
+  openSeq++; STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
   $('work').innerHTML = '<div class="detail muted">請從左側選一張貨單</div>'; loadList();
 }
 async function loadCounts(curList) {
@@ -182,17 +191,18 @@ function leaveOk() {
   var un = cur ? unselectedNow() : [], n = un.length;
   if (!dirty && !n) return true;
   var u = '有 ' + n + ' 列統一品名打了字但沒從清單點選，離開後這些字會不見。';
-  if (confirm(n ? (dirty ? '目前這張有改動還沒儲存，而且' + u + '確定離開？' : u + '確定離開？') : '目前這張有改動還沒儲存，確定離開？')) return true;
-  /* 取消＝留在原單：品名框離開焦點後會把打的字還原，這裡把字放回框（游標進第一個），免得「留下來」字卻已經不見 */
-  un.forEach(function (x) { var bx = pkBox(x.i), ip = bx && bx.querySelector('input'); if (ip) ip.value = x.typed; });
-  if (n) focusUnselected(un[0]);
+  if (confirm(n ? (dirty ? '目前這張有改動還沒儲存，而且' + u + '確定離開？' : u + '確定離開？') : '目前這張有改動還沒儲存，確定離開？')) { clearTyped(un); return true; }
+  /* 取消＝留在原單：品名框離開焦點後會把打的字還原，這裡把「所有」未選定列的字放回框（游標進第一個），免得「留下來」字卻已經不見 */
+  if (n) focusUnselected(un);
   return false;
 }
 /* force＝true：呼叫端已處理完（例如動作失敗後要換成最新狀態），不再問 */
 async function openSlip(id, force) {
-  if (!force && !leaveOk()) return;
+  if (!force) { if (busy) { say('處理中，請稍候', 'info'); return; } if (!leaveOk()) return; }
+  var my = ++openSeq;   /* 連點兩張單：只認最後一次點的那張，慢回來的舊回應丟掉 */
   try {
     var d = await API.call('/slips/' + encodeURIComponent(id));
+    if (my !== openSeq) return;
     d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); });
     cur = d; dirty = false; freePhotos(); render(); loadList();
   } catch (e) { alert(e.message); }
@@ -271,7 +281,7 @@ function pkBox(i) { return document.querySelector('[data-pk="' + i + '"]'); }
 function selectItem(i, it) {
   var l = cur.lines[i]; if (!l) return;
   if (it) { ITEMS[it.id] = it; l.item_id = it.id; l.item_name = it.name; } else { l.item_id = null; l.item_name = ''; }
-  delete l._lostTyped; dirty = true;
+  delete l._typed; dirty = true;
   var box = pkBox(i); if (box) { box.querySelector('input').value = it ? it.name : ''; box.querySelector('.dd').classList.add('hidden'); setExpanded(box.querySelector('input'), false); }
   renderSuggest(i, []); update();
   if (!it) loadSuggest(i);
@@ -291,16 +301,18 @@ function bindPicker(i) {
     inp.setAttribute('aria-activedescendant', o[hl].id);
     o[hl].scrollIntoView({ block: 'nearest' });
   }
+  function lineNow() { return inp.isConnected && cur && cur.lines[i] || null; }   /* 重畫後這格可能已不存在（舊計時器／舊回應） */
   function choose(t) {
-    if (!t) return;
+    if (!t || !lineNow()) return;
     var nm = inp.value.trim() && inp.value !== itemName(cur.lines[i]) ? inp.value.trim() : (cur.lines[i].raw_name || '').trim();
     if (t.dataset.add) openNewItem(i, nm); else selectItem(i, ITEMS[t.dataset.id]);
   }
   async function search() {
+    if (!lineNow()) return;
     var q = inp.value.trim(), my = ++seq, list = [];
     if (inp.value === itemName(cur.lines[i])) q = '';   // 還沒改字就列出全部
     try { list = await Common.get('/items', { q: q }); } catch (e) { list = []; }
-    if (my !== seq) return;
+    if (my !== seq || !lineNow()) return;
     list = list.filter(function (it) { return it.active !== 0 && it.active !== false; }).slice(0, 8);
     list.forEach(function (it) { ITEMS[it.id] = it; });
     var newName = inp.value.trim() && inp.value !== itemName(cur.lines[i]) ? inp.value.trim() : (cur.lines[i].raw_name || '').trim();
@@ -317,19 +329,24 @@ function bindPicker(i) {
   }
   inp.addEventListener('focus', function () { inp.select(); search(); });
   inp.addEventListener('input', function () {
-    if (inp.value === '') { if (cur.lines[i].item_id) selectItem(i, null); }
+    var l = lineNow(); if (!l) return;
+    if (inp.value === '') { if (l.item_id) selectItem(i, null); }
+    var stash = Rules.stashTyped(cur.id, inp.value, itemName(l));   /* 打的字記在這一列上，不靠時間期限；變回已顯示的品名＝清掉 */
+    if (stash) l._typed = stash; else delete l._typed;
     clearTimeout(timer); timer = setTimeout(search, 200);
   });
-  /* 離開框 150ms 後框內文字會還原成已選品名；按「入帳」的點擊可能比這更晚到，所以先記下打過的字（doConfirm 在 2 秒內還認得） */
+  /* 離開框 150ms 後框內文字會還原成已選品名；打過的字已在 input 事件記在 l._typed（不會過期），這裡只負責還原顯示 */
   inp.addEventListener('blur', function () {
-    var l0 = cur && cur.lines[i]; if (l0 && inp.value !== itemName(l0)) l0._lostTyped = { text: inp.value, t: Date.now() };
+    var t0 = Date.now();
     setTimeout(function () {
       if (document.activeElement === inp) return;   // 這 150ms 內又回到這一格（例如「回去選」）→ 不要把字洗掉
-      closeDd(); var l1 = cur && cur.lines[i]; if (l1) inp.value = itemName(l1);
+      var l1 = lineNow();
+      if (l1 && l1._rest && l1._rest >= t0) return;   // 「回去選」剛把字放回這格 → 不要被這個晚到的計時器洗掉
+      closeDd(); if (l1) inp.value = itemName(l1);
     }, 150);
   });
   inp.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') { if (isOpen()) { e.preventDefault(); closeDd(); inp.value = itemName(cur.lines[i]); } return; }
+    if (e.key === 'Escape') { if (isOpen()) { e.preventDefault(); closeDd(); var le = lineNow(); if (le) { inp.value = itemName(le); delete le._typed; } } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();
       if (!isOpen()) { search(); return; }
@@ -470,9 +487,11 @@ function payload() {
     lines: cur.lines.map(function (l, i) { return { id: l.id, seq: i + 1, raw_name: l.raw_name, item_id: l.item_id || null, qty: l.qty, unit: l.unit, unit_price: l.unit_price, amount: l.amount, checked: l.checked ? 1 : 0 }; }) };
 }
 async function save() {
+  var s = cur, sid = s && s.id; if (!s) return false;
   /* issue #21：日期沒填（常見於辨識失敗的貨單）直接說清楚，不要回「日期格式看不懂」 */
   if (!String(cur.doc_date == null ? '' : cur.doc_date).trim()) { say('請填寫日期', 'err'); if ($('f_date')) $('f_date').focus(); return false; }
-  try { var d = await API.call('/slips/' + encodeURIComponent(cur.id), { method: 'PUT', body: payload() });
+  try { var d = await API.call('/slips/' + encodeURIComponent(sid), { method: 'PUT', body: payload() });
+    if (cur !== s) return false;   /* 回應回來時畫面已不是這張（正常不會發生，動作中不准切換）→ 不碰現在這張的資料 */
     if (d && d.lines) { d.lines = d.lines.map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); }); var keep = cur.status; cur = Object.assign(cur, d); cur.status = d.status || keep; }
     dirty = false;
     /* issue #23：儲存成功後重畫明細列與旗標區（後端可能已清 DATE_FIXED、重算旗標） */
@@ -481,7 +500,7 @@ async function save() {
   catch (e) { await actFail(e); return false; }
 }
 /* 入帳前預告：本張會自動建立的廠商／品項（規則與後端共用 Rules.nameKey／okAuto*；廠商別名無法由前端得知，極少數情況會多報） */
-async function autoCreatePreview() {
+async function autoCreatePreview(cur) {   /* 傳入入帳開始時固定的那張，不讀全域 cur */
   var vs = [], its = [];
   try { vs = await Common.get('/vendors'); its = await Common.get('/items'); } catch (e) { return { vendors: [], items: [] }; }
   var outV = [], outI = [], seenI = {};
@@ -496,11 +515,11 @@ async function autoCreatePreview() {
   });
   return { vendors: outV, items: outI };
 }
-/* 入帳前提醒：統一品名打了字卻沒從清單點選（只提醒不擋）。要在 save() 之前讀框內文字——儲存會重畫整張明細、打的字就沒了 */
+/* 入帳前提醒：統一品名打了字卻沒從清單點選（只提醒不擋）。要在 save() 之前讀（框內文字＋l._typed 暫存）——儲存會重畫整張明細、打的字就沒了 */
 function unselectedNow() {
   return Rules.unselectedItems(cur.lines.map(function (l, i) {
-    var box = pkBox(i), inp = box && box.querySelector('input'), shown = itemName(l), typed = inp ? inp.value : shown;
-    if (typed === shown && l._lostTyped && Date.now() - l._lostTyped.t < 2000) typed = l._lostTyped.text;
+    var box = pkBox(i), inp = box && box.querySelector('input'), shown = itemName(l);
+    var typed = Rules.resolveTyped(inp ? inp.value : null, shown, l._typed, cur.id);
     return { typed: typed, itemId: l.item_id, shownName: shown };
   }));
 }
@@ -526,66 +545,117 @@ function askUnselected(un, warns, mode) {
     $('unselGo').onclick = function () { done(true); };
   });
 }
-/* 回去選：捲到第一個未選定列，把打過的字放回框、游標進去（會順便列出符合的品項） */
-function focusUnselected(u) {
-  var row = $('r' + u.i); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
-  var box = pkBox(u.i), inp = box && box.querySelector('input'); if (!inp) return;
-  inp.value = u.typed; inp.focus();
+/* 回去選：把「所有」未選定列打過的字放回框，捲到第一列、游標進去（會順便列出符合的品項）。
+   l._rest：告訴還沒跑完的 150ms 還原計時器「這格剛被放回字，別洗掉」 */
+function focusUnselected(un) {
+  var now = Date.now();
+  un.forEach(function (u) {
+    var box = pkBox(u.i), inp = box && box.querySelector('input'), l = cur && cur.lines[u.i];
+    if (inp) inp.value = u.typed;
+    if (l) { l._rest = now; if (!l._typed || l._typed.text !== u.typed) l._typed = { sid: cur.id, text: u.typed }; }
+  });
+  var u0 = un[0], row = $('r' + u0.i); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+  var b0 = pkBox(u0.i), i0 = b0 && b0.querySelector('input'); if (i0) i0.focus();
 }
-/* 儲存：有「打了字沒點選」的列先跳同一個提醒窗（要在 save() 之前讀框內文字，儲存會重畫明細）；沒有就照舊 */
+/* 照樣入帳／儲存／離開：這幾列的打字已經處理完，暫存才清 */
+function clearTyped(un) { (un || []).forEach(function (u) { var l = cur && cur.lines[u.i]; if (l) { delete l._typed; delete l._rest; } }); }
+/* 儲存：有「打了字沒點選」的列先跳同一個提醒窗（要在 save() 之前讀，儲存會重畫明細）；沒有就照舊。
+   動作一律先 enter()（同時只准一個）、進到送後端階段 lockEdit()、結束 leave()。 */
 async function doSave() {
-  var un = unselectedNow();
-  if (un.length && !(await askUnselected(un, [], 'save'))) { focusUnselected(un[0]); return; }
-  if (await save()) say('已儲存', 'ok');
+  if (!enter()) return;
+  try {
+    var sid = cur.id, un = unselectedNow();
+    if (un.length) {
+      if (!(await askUnselected(un, [], 'save'))) { focusUnselected(un); return; }
+      clearTyped(un);
+    }
+    lockEdit();
+    if (await save() && cur && cur.id === sid) say('已儲存', 'ok');
+  } finally { leave(); }
 }
 async function doConfirm() {
-  var un = unselectedNow(), redAsked = false;
-  if (un.length) {
-    var warns = cur._warn || [];
-    if (!(await askUnselected(un, warns))) { focusUnselected(un[0]); return; }
-    redAsked = warns.length > 0;
-  }
-  if (!(await save())) return;
-  update();
-  if (!redAsked && cur._warn && cur._warn.length && !confirm('還有 ' + cur._warn.length + ' 項紅色提醒沒對上：\n\n' + cur._warn.join('\n') + '\n\n成本與損益以各列金額為準。已對照照片確認，仍要入帳嗎？')) return;
-  var pv = await autoCreatePreview();
-  if (pv.vendors.length || pv.items.length) {
-    var parts = [];
-    if (pv.vendors.length) parts.push('廠商 ' + pv.vendors.join('、'));
-    if (pv.items.length) parts.push('品項 ' + pv.items.join('、'));
-    if (!confirm('將自動建立：' + parts.join('；') + '\n\n確定入帳？')) return;
-  }
-  try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/confirm', { method: 'POST', body: {} });
-    dirty = false; var id = cur.id; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已入帳</div></div>'; loadList(); }
-  catch (e) { await actFail(e); }
+  if (!enter()) return;
+  try {
+    var sid = cur.id, s0 = cur, un = unselectedNow(), redAsked = false;
+    /* 每個 await 之後都確認畫面還是同一張；不是就中止，絕不對別張送 /confirm */
+    function same() { return cur === s0 && cur && cur.id === sid; }
+    function stop() { loadList(); say('畫面已切換到別張貨單，這次入帳已中止，沒有入帳', 'err'); }
+    if (un.length) {
+      var warns = cur._warn || [];
+      if (!(await askUnselected(un, warns))) { if (same()) focusUnselected(un); return; }
+      if (!same()) return stop();
+      clearTyped(un);
+      redAsked = warns.length > 0;
+    }
+    lockEdit();
+    if (!(await save())) return;
+    if (!same()) return stop();
+    update();
+    if (!redAsked && cur._warn && cur._warn.length && !confirm('還有 ' + cur._warn.length + ' 項紅色提醒沒對上：\n\n' + cur._warn.join('\n') + '\n\n成本與損益以各列金額為準。已對照照片確認，仍要入帳嗎？')) return;
+    var pv = await autoCreatePreview(s0);
+    if (!same()) return stop();
+    if (pv.vendors.length || pv.items.length) {
+      var parts = [];
+      if (pv.vendors.length) parts.push('廠商 ' + pv.vendors.join('、'));
+      if (pv.items.length) parts.push('品項 ' + pv.items.join('、'));
+      if (!confirm('將自動建立：' + parts.join('；') + '\n\n確定入帳？')) return;
+    }
+    if (!same()) return stop();
+    try { await API.call('/slips/' + encodeURIComponent(sid) + '/confirm', { method: 'POST', body: {} });
+      if (same()) { dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(sid) + ' 已入帳</div></div>'; }
+      loadList(); }
+    catch (e) { if (same()) await actFail(e); }
+  } finally { leave(); }
 }
 async function doReturn() {
-  var reason = prompt('退回原因（會顯示給門市，例如：照片太糊）', '照片不清楚，請重拍');
-  if (reason == null) return;
-  try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/return', { method: 'POST', body: { reason: reason } });
-    dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">已退回門市重拍</div></div>'; loadList(); }
-  catch (e) { await actFail(e); }
+  if (!enter()) return;
+  try {
+    var s0 = cur, sid = cur.id;
+    var reason = prompt('退回原因（會顯示給門市，例如：照片太糊）', '照片不清楚，請重拍');
+    if (reason == null) return;
+    lockEdit();
+    try { await API.call('/slips/' + encodeURIComponent(sid) + '/return', { method: 'POST', body: { reason: reason } });
+      if (cur === s0) { dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">已退回門市重拍</div></div>'; }
+      loadList(); }
+    catch (e) { if (cur === s0) await actFail(e); }
+  } finally { leave(); }
 }
 async function doRetry(id, fromList) {
-  if (!confirm('重新辨識這張貨單？（會回到排隊，手動輸入的內容之後會被辨識結果覆蓋）')) return;
-  try { await API.call('/slips/' + encodeURIComponent(id) + '/retry', { method: 'POST', body: {} });
-    if (cur && cur.id === id) { dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已重新排隊辨識</div></div>'; }
-    loadList(); }
-  catch (e) { if (fromList) alert(e.message); else say(e.message, 'err'); }
+  if (!enter()) return;
+  try {
+    if (!confirm('重新辨識這張貨單？（會回到排隊，手動輸入的內容之後會被辨識結果覆蓋）')) return;
+    lockEdit();
+    try { await API.call('/slips/' + encodeURIComponent(id) + '/retry', { method: 'POST', body: {} });
+      if (cur && cur.id === id) { dirty = false; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已重新排隊辨識</div></div>'; }
+      loadList(); }
+    catch (e) { if (fromList) alert(e.message); else say(e.message, 'err'); }
+  } finally { leave(); }
 }
 async function doReopen() {
-  if (!confirm('重新開放後這張會回到待核對，退回原因會保留在紀錄裡。確定？')) return;
-  try { var d = await API.call('/slips/' + encodeURIComponent(cur.id) + '/reopen', { method: 'POST', body: {} });
-    d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); }); cur = d; dirty = false; render(); loadList(); }
-  catch (e) { await actFail(e); }
+  if (!enter()) return;
+  try {
+    var s0 = cur, sid = cur.id;
+    if (!confirm('重新開放後這張會回到待核對，退回原因會保留在紀錄裡。確定？')) return;
+    lockEdit();
+    try { var d = await API.call('/slips/' + encodeURIComponent(sid) + '/reopen', { method: 'POST', body: {} });
+      if (cur === s0) { d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); }); cur = d; dirty = false; render(); }
+      loadList(); }
+    catch (e) { if (cur === s0) await actFail(e); }
+  } finally { leave(); }
 }
 async function doUnconfirm() {
-  var reason = prompt('取消入帳原因（必填）');
-  if (reason == null) return;
-  if (!reason.trim()) { say('必須填寫原因', 'err'); return; }
-  try { await API.call('/slips/' + encodeURIComponent(cur.id) + '/unconfirm', { method: 'POST', body: { reason: reason.trim() } });
-    var id = cur.id; cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(id) + ' 已取消入帳，回到待核對</div></div>'; loadList(); }
-  catch (e) { await actFail(e); }
+  if (!enter()) return;
+  try {
+    var s0 = cur, sid = cur.id;
+    var reason = prompt('取消入帳原因（必填）');
+    if (reason == null) return;
+    if (!reason.trim()) { say('必須填寫原因', 'err'); return; }
+    lockEdit();
+    try { await API.call('/slips/' + encodeURIComponent(sid) + '/unconfirm', { method: 'POST', body: { reason: reason.trim() } });
+      if (cur === s0) { cur = null; $('work').innerHTML = '<div class="detail"><div class="msg ok">' + esc(sid) + ' 已取消入帳，回到待核對</div></div>'; }
+      loadList(); }
+    catch (e) { if (cur === s0) await actFail(e); }
+  } finally { leave(); }
 }
 
 /* ---------- 照片檢視：滾輪縮放、拖曳、多張切換 ---------- */

@@ -795,7 +795,7 @@ def unsel_leave_flow(page, S, sid, lab, st):
     other = others[0]
     DLG['log'].clear()
     page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
-    page.wait_for_timeout(2300)                                      # 等前面步驟的暫存字過期
+    page.wait_for_timeout(2300)                                      # 前面步驟已處理完（照樣儲存會清暫存），這裡只等失焦還原
     check(f'{lab}：沒未選定列也沒改動時 dirty=false', page.evaluate("()=>dirty") is False)
     open_slip(page, other)
     check(f'{lab}：沒打字也沒改動 → 切換單據不跳確認', not DLG['log'] and h2() == other, (DLG['log'], h2()))
@@ -848,8 +848,9 @@ def unsel_leave_flow(page, S, sid, lab, st):
     DLG['dismiss'] = False
     check(f'{lab}：同時有改動與未選定 → 同一窗兩件事都講、只問一次', len(DLG['log']) == 1 and '改動還沒儲存' in DLG['log'][0][1] and '沒從清單點選' in DLG['log'][0][1], DLG['log'])
     # 只有 dirty（沒打字）：舊文字不變
-    page.evaluate("()=>{document.querySelector('[data-pk=\"0\"] input').value=itemName(cur.lines[0]); if(document.activeElement)document.activeElement.blur()}")
-    page.wait_for_timeout(2300)
+    page.fill('[data-pk="0"] input', page.evaluate("()=>itemName(cur.lines[0])"))      # 打回原品名（input 事件會清掉暫存）
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(500)
     DLG['log'].clear(); DLG['dismiss'] = True
     page.click(f'#list .item[data-id="{other}"]')
     page.wait_for_timeout(600)
@@ -871,8 +872,173 @@ def unsel_beforeunload_flow(page, S, sid, lab, st):
     inp = '[data-pk="0"] input'
     page.click(inp); page.fill(inp, '虛構關閉品名')
     check(f'{lab}：打字不點選（dirty=false）→ beforeunload 要求離開確認', page.evaluate("()=>dirty") is False and page.evaluate(ev) is True)
-    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")      # 不要 fill('')：清空會把已選品項清掉
-    page.wait_for_timeout(2300)
+    page.fill(inp, page.evaluate("()=>itemName(cur.lines[0])"))                         # 打回原品名（暫存不過期，要打回去才清；不要 fill('')：清空會把已選品項清掉）
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(500)
+
+
+def unsel_multi_flow(page, S, sid, lab, st):
+    """審查 BLOCKER 1：兩列統一品名都打字不點選 → 儲存／入帳／離開確認按「回去選」（取消）→ 兩列的字都要在、游標在第 1 列；
+    暫存不靠 2 秒期限（失焦等 2.5 秒後仍要提醒）；清空該格／照樣處理後才清；切到別張單再回來暫存不在。"""
+    n = page.evaluate("()=>cur.lines.length")
+    check(f'{lab}：多列未選定測試需要至少 2 列明細', n >= 2, n)
+    if n < 2:
+        return
+    t0 = '虛構甲' + str(random.randint(100, 999)); t1 = '虛構乙' + str(random.randint(100, 999))
+    box = lambda i: f'[data-pk="{i}"] input'
+    vals = lambda: page.evaluate("()=>[0,1].map(i=>document.querySelector('[data-pk=\"'+i+'\"] input').value)")
+    foc = lambda: page.evaluate("()=>{const a=document.activeElement;return a&&a.closest&&a.closest('[data-pk]')?a.closest('[data-pk]').dataset.pk:null}")
+    un = lambda: page.evaluate("()=>unselectedNow().map(x=>x.i+':'+x.typed)")
+    def type_both():
+        page.click(box(0)); page.fill(box(0), t0)
+        page.click(box(1)); page.fill(box(1), t1)
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(500)
+    DLG['log'].clear()
+    # ① 儲存：兩列都在窗裡 → 回去選 → 兩列字都在、焦點在第 1 列、不用等 2 秒
+    type_both()
+    ck(page, '#saveBtn', '儲存（兩列未選定）')
+    page.wait_for_selector('#unselBack', timeout=5000)
+    t = txt(page, '.ov .box')
+    check(f'{lab}：儲存提醒窗同時列出兩列', f'第 1 列「{t0}」' in t and f'第 2 列「{t1}」' in t and '有 2 列統一品名還沒選定' in t, t[:300])
+    ck(page, '#unselBack', '兩列未選定：回去選（儲存版）')
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(700)                                            # 超過 150ms 還原計時器
+    eq(f'{lab}：儲存版「回去選」後兩列打的字都還在', vals(), [t0, t1])
+    eq(f'{lab}：儲存版「回去選」後游標在第 1 列', foc(), '0')
+    # ② 失焦超過 2 秒：暫存不過期，入帳仍提醒兩列；回去選（Escape）兩列字都在
+    page.mouse.click(5, 5)
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(2600)
+    eq(f'{lab}：失焦 2.6 秒後框已還原、但兩列仍算未選定（暫存不過期）', un(), [f'0:{t0}', f'1:{t1}'])
+    DLG['log'].clear()
+    ck(page, '#confirmBtn', '入帳（兩列未選定、失焦超過 2 秒）')
+    page.wait_for_selector('#unselBack', timeout=5000)
+    t = txt(page, '.ov .box')
+    check(f'{lab}：入帳提醒窗同時列出兩列', f'第 1 列「{t0}」' in t and f'第 2 列「{t1}」' in t, t[:300])
+    page.keyboard.press('Escape')
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(700)
+    eq(f'{lab}：入帳版「回去選」後兩列打的字都還在', vals(), [t0, t1])
+    eq(f'{lab}：入帳版「回去選」後游標在第 1 列', foc(), '0')
+    eq(f'{lab}：入帳版「回去選」＝沒有入帳', S.q('SELECT status FROM slips WHERE id=?', sid)[0]['status'], 'review')
+    # ③ 離開確認按取消：兩列字都在
+    others = page.evaluate("(id)=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id).filter(x=>x!==id)", sid)
+    if others:
+        page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+        page.wait_for_timeout(500)
+        DLG['log'].clear(); DLG['dismiss'] = True
+        page.click(f'#list .item[data-id="{others[0]}"]')
+        page.wait_for_timeout(700)
+        DLG['dismiss'] = False
+        check(f'{lab}：離開確認窗寫 2 列', len(DLG['log']) == 1 and '有 2 列統一品名打了字' in DLG['log'][0][1], DLG['log'])
+        eq(f'{lab}：離開確認取消後兩列打的字都還在、仍在原單', (vals(), page.evaluate("()=>cur.id")), ([t0, t1], sid))
+        eq(f'{lab}：離開確認取消後游標在第 1 列', foc(), '0')
+    # ④ 清空第 2 列（框內清空）→ 只剩第 1 列
+    page.fill(box(1), '')
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(500)
+    eq(f'{lab}：清空第 2 列後只剩第 1 列未選定', un(), [f'0:{t0}'])
+    # ⑤ 切到別張再回來：暫存不跟著走（離開確認接受）
+    if others:
+        DLG['log'].clear()
+        open_slip(page, others[0])
+        open_slip(page, sid)
+        eq(f'{lab}：切到別張再回來，未選定暫存已清', un(), [])
+        DLG['log'].clear()
+    else:
+        page.fill(box(0), page.evaluate("()=>itemName(cur.lines[0])"))
+        page.wait_for_timeout(300)
+        eq(f'{lab}：打回原品名後暫存清掉', un(), [])
+    page.wait_for_timeout(300)
+
+
+def guard_flow(page, S, sid, lab, st):
+    """審查 BLOCKER 2、3：動作進行中的鎖。用 Playwright route 把後端回應扣住製造競態（/confirm 一律擋下、不真入帳）：
+    ① 入帳 → 儲存（PUT）進行中：連點入帳只送一次 PUT；編輯框不能操作；點側欄別張單被擋（提示處理中）；放行後 /confirm 只送一次且是本張；
+    ② 入帳 → 預覽查詢（GET /vendors）進行中硬切到別張（繞過鎖，模擬鎖失效）：流程中止、完全沒送 /confirm、兩張都沒入帳。"""
+    others = page.evaluate("(id)=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id).filter(x=>x!==id)", sid)
+    check(f'{lab}：動作鎖測試需要清單裡另一張單', bool(others), others)
+    if not others:
+        return
+    other = others[0]
+    held, confirms, puts = [], [], []
+    def on_slip(route, req):
+        if hold_put[0] and req.method == 'PUT' and re.search(r'/slips/' + re.escape(sid) + r'(\?|$)', req.url):
+            puts.append(req.url); held.append(route); return
+        route.continue_()
+    def on_confirm(route, req):
+        confirms.append(req.url); route.abort()
+    def on_vendors(route, req):
+        if req.method == 'GET' and hold_vendors[0]:
+            held.append(route); return
+        route.continue_()
+    hold_vendors = [False]; hold_put = [True]
+    status = lambda i: S.q('SELECT status FROM slips WHERE id=?', i)[0]['status']
+    page.route(re.compile(r'/slips/[^/?]+(\?.*)?$'), on_slip)
+    page.route(re.compile(r'/slips/[^/?]+/confirm$'), on_confirm)
+    page.route(re.compile(r'/vendors(\?.*)?$'), on_vendors)
+    try:
+        page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+        page.wait_for_timeout(2500)
+        check(f'{lab}：測試前沒有未選定列、沒有動作在跑', page.evaluate("()=>unselectedNow().length===0&&busy===false"))
+        DLG['log'].clear()
+        # ① 連點入帳
+        page.evaluate("()=>{const b=document.getElementById('confirmBtn');b.click();b.click();b.click()}")
+        for _ in range(50):
+            if held: break
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(400)
+        eq(f'{lab}：連點三下入帳，儲存（PUT）只送一次', len(puts), 1)
+        check(f'{lab}：儲存進行中工作區鎖住（inert）、busy=true', page.evaluate("()=>document.getElementById('work').inert===true&&busy===true"))
+        try:
+            page.click('[data-i="0"][data-k="raw_name"]', timeout=700)       # inert：滑鼠點不到（fill 是程式直接塞值，不代表使用者能操作，所以用 click 測）
+            blocked = False
+        except Exception:
+            blocked = True
+        check(f'{lab}：儲存進行中不能改明細', blocked)
+        page.click(f'#list .item[data-id="{other}"]')
+        page.wait_for_timeout(500)
+        eq(f'{lab}：儲存進行中點別張單 → 仍在原單', page.evaluate("()=>cur.id"), sid)
+        check(f'{lab}：儲存進行中點別張單 → 提示「處理中，請稍候」', '處理中，請稍候' in txt(page, '#actMsg'), txt(page, '#actMsg'))
+        check(f'{lab}：儲存進行中沒有送 /confirm', not confirms, confirms)
+        held.pop(0).continue_()
+        for _ in range(100):
+            if confirms: break
+            page.wait_for_timeout(100)
+        page.wait_for_timeout(800)
+        eq(f'{lab}：放行後 /confirm 只送一次、且是本張單', [u.rsplit('/', 2)[-2] for u in confirms], [sid])
+        check(f'{lab}：動作結束後鎖已解除', page.evaluate("()=>document.getElementById('work').inert===false&&busy===false"))
+        eq(f'{lab}：兩張單都沒入帳（/confirm 被測試擋下）', (status(sid), status(other)), ('review', 'review'))
+        # ② 預覽查詢進行中硬切到別張
+        DLG['log'].clear(); confirms.clear(); held.clear()
+        page.wait_for_timeout(500)
+        hold_vendors[0] = True; hold_put[0] = False
+        ck(page, '#confirmBtn', '入帳（預覽查詢中硬切單據）')
+        for _ in range(50):
+            if held: break
+            page.wait_for_timeout(100)
+        check(f'{lab}：入帳卡在預覽查詢（GET /vendors 被扣住）', bool(held))
+        page.evaluate("(id)=>{openSlip(id, true)}", other)
+        page.wait_for_function("(id)=>{const h=document.querySelector('#work h2');return h&&h.textContent===id}", arg=other, timeout=15000)
+        hold_vendors[0] = False
+        while held:
+            held.pop(0).continue_()
+        page.wait_for_timeout(1500)
+        eq(f'{lab}：入帳中途被硬切到別張 → 完全沒送 /confirm', confirms, [])
+        check(f'{lab}：入帳中途被切換 → 提示已中止', '已中止' in txt(page, '#actMsg'), txt(page, '#actMsg'))
+        eq(f'{lab}：中止後兩張單都沒入帳', (status(sid), status(other)), ('review', 'review'))
+        check(f'{lab}：中止後鎖已解除', page.evaluate("()=>document.getElementById('work').inert===false&&busy===false"))
+    finally:
+        page.unroute(re.compile(r'/slips/[^/?]+(\?.*)?$'), on_slip)
+        page.unroute(re.compile(r'/slips/[^/?]+/confirm$'), on_confirm)
+        page.unroute(re.compile(r'/vendors(\?.*)?$'), on_vendors)
+        for r in list(held):
+            try: r.continue_()
+            except Exception: pass
+    DLG['log'].clear(); DLG['dismiss'] = False
+    open_slip(page, sid)
+    page.wait_for_timeout(500)
 
 
 def unsel_flow(page, S, sid, lab, st):
@@ -1096,6 +1262,8 @@ def process_slip(page, S, D, M, s, final_cb=None):
         unsel_save_flow(page, S, sid, lab, st)
         unsel_leave_flow(page, S, sid, lab, st)
         unsel_beforeunload_flow(page, S, sid, lab, st)
+        unsel_multi_flow(page, S, sid, lab, st)
+        guard_flow(page, S, sid, lab, st)
         via_unsel = unsel_flow(page, S, sid, lab, st)
     if not via_unsel:
         ck(page, '#confirmBtn', '入帳')

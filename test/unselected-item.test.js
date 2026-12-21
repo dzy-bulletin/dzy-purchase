@@ -35,3 +35,39 @@ test('沒傳資料不會丟錯', () => {
   assert.deepStrictEqual(un(undefined), []);
   assert.deepStrictEqual(un([]), []);
 });
+
+/* ---- 暫存（打了字沒選定，不靠 2 秒期限；2026-12-21 審查 BLOCKER 1） ---- */
+const SID = 'S-1';
+const typedOf = (rows) => un(rows.map((r) => ({ typed: Rules.resolveTyped(r.dom, r.shown, r.stash, SID), itemId: r.itemId, shownName: r.shown })));
+
+test('stashTyped：打的字＝已顯示的品名 → 沒有暫存；不同 → 記下單據 id 與字', () => {
+  assert.strictEqual(Rules.stashTyped(SID, '丁戊己', '丁戊己'), null);
+  assert.strictEqual(Rules.stashTyped(SID, '', ''), null);
+  assert.strictEqual(Rules.stashTyped(SID, null, ''), null);
+  assert.deepStrictEqual(Rules.stashTyped(SID, '青蔥', ''), { sid: SID, text: '青蔥' });
+  assert.deepStrictEqual(Rules.stashTyped(SID, '', '丁戊己'), { sid: SID, text: '' });
+});
+test('resolveTyped：框內與已顯示不同＝正在打，以框內為準（即使有舊暫存）', () => {
+  assert.strictEqual(Rules.resolveTyped('新字', '', { sid: SID, text: '舊字' }, SID), '新字');
+});
+test('resolveTyped：框內被還原成已顯示的品名，暫存仍在 → 用暫存（沒有 2 秒期限）', () => {
+  assert.strictEqual(Rules.resolveTyped('', '', { sid: SID, text: '青蔥' }, SID), '青蔥');
+  assert.strictEqual(Rules.resolveTyped('丁戊己', '丁戊己', { sid: SID, text: '青蔥' }, SID), '青蔥');
+});
+test('resolveTyped：暫存屬於別張單據 → 不採用；暫存＝已顯示 → 不採用；沒框也沒暫存 → 已顯示', () => {
+  assert.strictEqual(Rules.resolveTyped('', '', { sid: 'S-2', text: '青蔥' }, SID), '');
+  assert.strictEqual(Rules.resolveTyped('丁', '丁', { sid: SID, text: '丁' }, SID), '丁');
+  assert.strictEqual(Rules.resolveTyped(null, '丁', undefined, SID), '丁');
+});
+test('兩列都打字、框內都已被還原：兩列都還查得到（回去選要全部恢復）', () => {
+  const r = typedOf([
+    { dom: '', shown: '', stash: { sid: SID, text: '青蔥' }, itemId: null },
+    { dom: '', shown: '', stash: { sid: SID, text: '豆腐' }, itemId: null },
+    { dom: '丁', shown: '丁', stash: undefined, itemId: 3 },
+  ]);
+  assert.deepStrictEqual(r, [{ i: 0, typed: '青蔥' }, { i: 1, typed: '豆腐' }]);
+});
+test('暫存被清掉（選定、清空、照樣處理）後不再提醒', () => {
+  assert.deepStrictEqual(typedOf([{ dom: '', shown: '', stash: null, itemId: null }]), []);
+  assert.deepStrictEqual(typedOf([{ dom: '', shown: '', stash: { sid: SID, text: '' }, itemId: null }]), []);
+});

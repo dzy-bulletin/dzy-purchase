@@ -46,6 +46,20 @@
     });
     return out;
   }
-  var Rules = { round2: round2, near: near, moneyEq: moneyEq, sumCheck: sumCheck, nameKey: nameKey, okAutoVendorName: okAutoVendorName, okAutoItemName: okAutoItemName, unselectedItems: unselectedItems };
+  /* 品名框「打了字沒選定」的暫存（2026-12-21）：不靠時間期限，保留到從清單選定／清空／照樣入帳或儲存或離開確認才清。
+     stash＝{ sid: 單據 id, text: 打的字 }，掛在明細列物件上（換單據＝換一批列物件，舊暫存自然消失；sid 不同的也不採用）。
+     stashTyped：每次輸入後算新的暫存（打的字＝已顯示的品名＝沒有未選定→回 null）。
+     resolveTyped：現在這格「打了什麼」——框內文字與已顯示品名不同＝正在打，以框內為準；否則看暫存。 */
+  function stashTyped(slipId, value, shown) {
+    var v = value == null ? '' : String(value);
+    return v === String(shown == null ? '' : shown) ? null : { sid: slipId, text: v };
+  }
+  function resolveTyped(domValue, shown, stash, slipId) {
+    var sh = shown == null ? '' : String(shown);
+    if (domValue != null && String(domValue) !== sh) return String(domValue);
+    if (stash && stash.sid === slipId && typeof stash.text === 'string' && stash.text !== sh) return stash.text;
+    return domValue == null ? sh : String(domValue);
+  }
+  var Rules = { stashTyped: stashTyped, resolveTyped: resolveTyped, round2: round2, near: near, moneyEq: moneyEq, sumCheck: sumCheck, nameKey: nameKey, okAutoVendorName: okAutoVendorName, okAutoItemName: okAutoItemName, unselectedItems: unselectedItems };
   if (typeof module !== 'undefined' && module.exports) module.exports = Rules; else root.Rules = Rules;
 })(typeof window !== 'undefined' ? window : this);
