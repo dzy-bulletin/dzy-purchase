@@ -31,6 +31,21 @@
   /* 自動建立門檻：長度 2–60、非純數字／標點；品項另外不可等於或包含合計類字樣 */
   function okAutoVendorName(name) { var n = cleanName(name); return n.length >= 2 && n.length <= 60 && !PURE_NUM_RE.test(n); }
   function okAutoItemName(name) { var n = cleanName(name); return okAutoVendorName(n) && !ITEM_STOP_WORDS.some(function (w) { return n.indexOf(w) >= 0; }); }
-  var Rules = { round2: round2, near: near, moneyEq: moneyEq, sumCheck: sumCheck, nameKey: nameKey, okAutoVendorName: okAutoVendorName, okAutoItemName: okAutoItemName };
+  /* 入帳前提醒（Eason 2026-12-21）：統一品名框「打了字但沒從清單選定」。
+     rows＝每列 { typed: 框內現有文字, itemId: 已選品項 id（沒選＝空）, shownName: 已選品項的名稱（沒選＝空字串） }。
+     回傳未選定的列 [{ i: 列索引(0 起), typed: 框內文字（trim） }]：
+       框內有字，且（沒有 itemId，或框內文字與已選品項名稱不同〔nameKey 正規化後比〕）。
+     框內空白（含被清空後的自動建檔）、或框內文字＝已選品項名稱＝不提醒。 */
+  function unselectedItems(rows) {
+    var out = [];
+    (rows || []).forEach(function (r, i) {
+      var t = cleanName(r && r.typed);
+      if (!t) return;
+      if (r.itemId && nameKey(t) === nameKey(r.shownName)) return;
+      out.push({ i: i, typed: t });
+    });
+    return out;
+  }
+  var Rules = { round2: round2, near: near, moneyEq: moneyEq, sumCheck: sumCheck, nameKey: nameKey, okAutoVendorName: okAutoVendorName, okAutoItemName: okAutoItemName, unselectedItems: unselectedItems };
   if (typeof module !== 'undefined' && module.exports) module.exports = Rules; else root.Rules = Rules;
 })(typeof window !== 'undefined' ? window : this);

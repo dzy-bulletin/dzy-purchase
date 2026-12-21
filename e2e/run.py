@@ -729,6 +729,68 @@ def preview_text(M, st):
     return ('將自動建立：' + '；'.join(parts) + '\n\n確定入帳？') if parts else None
 
 
+def unsel_flow(page, S, sid, lab, st):
+    """第 1 列統一品名打字不點選 → 按入帳：跳「還沒選定」提醒（同時有紅色提醒時列在同一窗）；
+    「回去選」不入帳且游標回到那一格、字還在；再按「照樣入帳」→ 入帳成功（這一步就是這張單真正的入帳）。"""
+    typed = '虛構未選品名' + str(random.randint(100, 999))
+    inp = '[data-pk="0"] input'
+    raw0 = page.input_value('[data-i="0"][data-k="raw_name"]').strip()
+    had_item = bool(st['lines'][0]['item'])
+    status = lambda: S.q('SELECT status FROM slips WHERE id=?', sid)[0]['status']
+
+    def type_and_confirm(why):
+        page.click(inp)
+        page.fill(inp, typed)
+        DLG['log'].clear()
+        ck(page, '#confirmBtn', why)
+        page.wait_for_selector('#unselBack', timeout=5000)
+    # ① 同時有紅色提醒（總額故意改錯）：同一窗列出兩種，只跳一個窗
+    page.wait_for_timeout(800)                       # 等前一步（取消自動建立確認窗）的儲存回應落地，免得它把剛改的總額蓋回去
+    bad_total = int(st['total']) + 5
+    for _ in range(4):
+        page.fill('#f_total', str(bad_total))
+        page.dispatch_event('#f_total', 'input')
+        page.wait_for_timeout(300)
+        if page.evaluate("()=>cur.total") == bad_total:
+            break
+    type_and_confirm('入帳（統一品名未選定＋紅色提醒）')
+    scan(page, '統一品名未選定提醒視窗')
+    t = txt(page, '.ov .box')
+    check(f'{lab}：未選定提醒窗列出第 1 列與打的字', '第 1 列「' + typed + '」' in t and '這樣不會存' in t, t[:200])
+    check(f'{lab}：未選定提醒窗說明入帳時用哪個名稱', ('入帳時仍用原本選的' if had_item else '入帳時會改用單上品名「' + raw0 + '」') in t, t[:300])
+    check(f'{lab}：同時有紅色提醒時列在同一窗（不另跳原生確認窗）', '項紅色提醒沒對上' in t and '總額' in t and not DLG['log'], (t[-120:], DLG['log']))
+    check(f'{lab}：提醒窗預設焦點在「回去選」', page.evaluate("()=>document.activeElement&&document.activeElement.id")=='unselBack')
+    page.keyboard.press('Escape')                                     # Escape＝回去選
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(300)
+    eq(f'{lab}：提醒窗按 Escape（回去選）＝沒有入帳', status(), 'review')
+    # 把總額改回去（會觸發品名框失焦還原），再打一次字
+    for _ in range(4):
+        page.fill('#f_total', fnum(st['total']))
+        page.dispatch_event('#f_total', 'input')
+        page.wait_for_timeout(300)
+        if page.evaluate("()=>cur.total") == float(st['total']):
+            break
+    # ② 只有未選定：按「回去選」
+    type_and_confirm('入帳（統一品名未選定）')
+    t = txt(page, '.ov .box')
+    check(f'{lab}：只有未選定時提醒窗不含紅色提醒', '紅色提醒' not in t, t[:200])
+    ck(page, '#unselBack', '統一品名未選定：回去選')
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(300)
+    eq(f'{lab}：按「回去選」＝沒有入帳', status(), 'review')
+    foc = page.evaluate("()=>{const a=document.activeElement;return {pk:a&&a.closest&&a.closest('[data-pk]')?a.closest('[data-pk]').dataset.pk:null,v:a&&a.value}}")
+    check(f'{lab}：按「回去選」後游標回到第 1 列統一品名框且打的字還在', foc['pk'] == '0' and foc['v'] == typed, foc)
+    check(f'{lab}：回去選的過程沒有跳原生確認窗', not DLG['log'], DLG['log'])
+    # ③ 再按入帳 → 照樣入帳（字沒選定、不會存；入帳成功）
+    DLG['log'].clear()
+    ck(page, '#confirmBtn', '入帳（再按一次）')
+    page.wait_for_selector('#unselGo', timeout=5000)
+    DLG['log'].clear()
+    ck(page, '#unselGo', '統一品名未選定：照樣入帳')
+    return True
+
+
 def truth_lines(s, rec, rows):
     """依 UI 最終列順序（AI 讀到的列去掉多餘列、再加上漏掉的列）整理真值列。rows：[(kind,i)]"""
     out = []
@@ -882,7 +944,13 @@ def process_slip(page, S, D, M, s, final_cb=None):
         eq(f'{lab}：取消「將自動建立」確認窗＝沒有入帳', S.q('SELECT status FROM slips WHERE id=?', sid)[0]['status'], 'review')
         eq(f'{lab}：確認窗文字（取消）', last_dialog()[1], pv)
         DLG['log'].clear()
-    ck(page, '#confirmBtn', '入帳')
+    via_unsel = False
+    if not D.get('unsel_done'):                     # 統一品名打了字沒選定 → 入帳前提醒（2026-12-21，只提醒不擋）
+        D['unsel_done'] = True
+        via_unsel = unsel_flow(page, S, sid, lab, st)
+    if not via_unsel:
+        ck(page, '#confirmBtn', '入帳')
+        check(f'{lab}：統一品名都選好（或沒打字）時不跳「還沒選定」提醒', page.query_selector('#unselBack') is None)
     page.wait_for_function("()=>document.querySelector('#work .msg.ok')&&document.querySelector('#work .msg.ok').innerText.indexOf('已入帳')>=0", timeout=20000)
     if pv:
         eq(f'{lab}：入帳前「將自動建立」確認窗文字（廠商／品項名單）', last_dialog()[1], pv)

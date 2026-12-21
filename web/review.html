@@ -255,7 +255,7 @@ function pkBox(i) { return document.querySelector('[data-pk="' + i + '"]'); }
 function selectItem(i, it) {
   var l = cur.lines[i]; if (!l) return;
   if (it) { ITEMS[it.id] = it; l.item_id = it.id; l.item_name = it.name; } else { l.item_id = null; l.item_name = ''; }
-  dirty = true;
+  delete l._lostTyped; dirty = true;
   var box = pkBox(i); if (box) { box.querySelector('input').value = it ? it.name : ''; box.querySelector('.dd').classList.add('hidden'); setExpanded(box.querySelector('input'), false); }
   renderSuggest(i, []); update();
   if (!it) loadSuggest(i);
@@ -304,7 +304,14 @@ function bindPicker(i) {
     if (inp.value === '') { if (cur.lines[i].item_id) selectItem(i, null); }
     clearTimeout(timer); timer = setTimeout(search, 200);
   });
-  inp.addEventListener('blur', function () { setTimeout(function () { closeDd(); inp.value = itemName(cur.lines[i]); }, 150); });
+  /* 離開框 150ms 後框內文字會還原成已選品名；按「入帳」的點擊可能比這更晚到，所以先記下打過的字（doConfirm 在 2 秒內還認得） */
+  inp.addEventListener('blur', function () {
+    var l0 = cur && cur.lines[i]; if (l0 && inp.value !== itemName(l0)) l0._lostTyped = { text: inp.value, t: Date.now() };
+    setTimeout(function () {
+      if (document.activeElement === inp) return;   // 這 150ms 內又回到這一格（例如「回去選」）→ 不要把字洗掉
+      closeDd(); var l1 = cur && cur.lines[i]; if (l1) inp.value = itemName(l1);
+    }, 150);
+  });
   inp.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') { if (isOpen()) { e.preventDefault(); closeDd(); inp.value = itemName(cur.lines[i]); } return; }
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
@@ -473,10 +480,49 @@ async function autoCreatePreview() {
   });
   return { vendors: outV, items: outI };
 }
+/* 入帳前提醒：統一品名打了字卻沒從清單點選（只提醒不擋）。要在 save() 之前讀框內文字——儲存會重畫整張明細、打的字就沒了 */
+function unselectedNow() {
+  return Rules.unselectedItems(cur.lines.map(function (l, i) {
+    var box = pkBox(i), inp = box && box.querySelector('input'), shown = itemName(l), typed = inp ? inp.value : shown;
+    if (typed === shown && l._lostTyped && Date.now() - l._lostTyped.t < 2000) typed = l._lostTyped.text;
+    return { typed: typed, itemId: l.item_id, shownName: shown };
+  }));
+}
+/* 跳視窗（沿用 .ov/.box）：回傳 true＝照樣入帳、false＝回去選。有同時存在的紅色提醒一起列在同一窗，不再另跳一次 */
+function askUnselected(un, warns) {
+  return new Promise(function (resolve) {
+    var rows = un.map(function (u) {
+      var l = cur.lines[u.i], raw = (l.raw_name || '').trim();
+      return '<li>第 ' + (u.i + 1) + ' 列「' + esc(u.typed) + '」' + (l.item_id ? '：入帳時仍用原本選的「' + esc(itemName(l)) + '」' : (raw ? '：入帳時會改用單上品名「' + esc(raw) + '」' : '：這列單上品名是空的')) + '</li>';
+    }).join('');
+    $('ovHost').innerHTML = '<div class="ov" role="dialog" aria-modal="true" aria-label="統一品名還沒選定"><div class="box"><h2>有 ' + un.length + ' 列統一品名還沒選定</h2>' +
+      '<p style="line-height:1.6">下面的統一品名只打了字，沒有從清單點選，<b>這樣不會存</b>：</p><ul id="unselList" style="line-height:1.7;padding-left:1.2rem;margin:.4rem 0">' + rows + '</ul>' +
+      (warns.length ? '<p class="r" style="line-height:1.6;margin-top:.6rem">另外還有 ' + warns.length + ' 項紅色提醒沒對上：</p><ul style="line-height:1.7;padding-left:1.2rem;margin:.2rem 0">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="muted">成本與損益以各列金額為準。</p>' : '') +
+      '<div class="row" style="margin-top:1rem"><button id="unselBack" type="button" class="primary">回去選</button><button id="unselGo" type="button">照樣入帳</button></div></div></div>';
+    $('unselBack').focus();
+    function done(v) { document.removeEventListener('keydown', onEsc); $('ovHost').innerHTML = ''; resolve(v); }
+    function onEsc(e) { if (e.key === 'Escape') { e.preventDefault(); done(false); } }
+    document.addEventListener('keydown', onEsc);
+    $('unselBack').onclick = function () { done(false); };
+    $('unselGo').onclick = function () { done(true); };
+  });
+}
+/* 回去選：捲到第一個未選定列，把打過的字放回框、游標進去（會順便列出符合的品項） */
+function focusUnselected(u) {
+  var row = $('r' + u.i); if (row && row.scrollIntoView) row.scrollIntoView({ block: 'center' });
+  var box = pkBox(u.i), inp = box && box.querySelector('input'); if (!inp) return;
+  inp.value = u.typed; inp.focus();
+}
 async function doConfirm() {
+  var un = unselectedNow(), redAsked = false;
+  if (un.length) {
+    var warns = cur._warn || [];
+    if (!(await askUnselected(un, warns))) { focusUnselected(un[0]); return; }
+    redAsked = warns.length > 0;
+  }
   if (!(await save())) return;
   update();
-  if (cur._warn && cur._warn.length && !confirm('還有 ' + cur._warn.length + ' 項紅色提醒沒對上：\n\n' + cur._warn.join('\n') + '\n\n成本與損益以各列金額為準。已對照照片確認，仍要入帳嗎？')) return;
+  if (!redAsked && cur._warn && cur._warn.length && !confirm('還有 ' + cur._warn.length + ' 項紅色提醒沒對上：\n\n' + cur._warn.join('\n') + '\n\n成本與損益以各列金額為準。已對照照片確認，仍要入帳嗎？')) return;
   var pv = await autoCreatePreview();
   if (pv.vendors.length || pv.items.length) {
     var parts = [];
