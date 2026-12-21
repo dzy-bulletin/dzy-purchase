@@ -138,7 +138,7 @@ $('reload').onclick = function () { loadList(); };
 /* 側欄切換狀態只改 hash（review.html#returned…），這裡接手 */
 function setStatus(k) {
   if (!STATUSES[k] || k === STATUS) return;
-  if (dirty && !confirm('目前這張有改動還沒儲存，確定離開？')) { location.hash = STATUS; return; }
+  if (!leaveOk()) { location.hash = STATUS; return; }
   STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
   $('work').innerHTML = '<div class="detail muted">請從左側選一張貨單</div>'; loadList();
 }
@@ -176,8 +176,21 @@ async function loadList() {
 /* ---------- 單張 ---------- */
 var photoUrls = [];
 function freePhotos() { photoUrls.forEach(function (u) { URL.revokeObjectURL(u); }); photoUrls = []; }
-async function openSlip(id) {
-  if (dirty && !confirm('目前這張有改動還沒儲存，確定離開？')) return;
+/* 離開這張（切單據、切側欄狀態）前的確認：有改動沒儲存，或統一品名打了字沒從清單點選（這種字不設 dirty、離開就消失），兩件事講在同一窗。
+   沒有這兩種情況＝不問。unselectedNow 靠品名框失焦時暫存的字（2 秒），點側欄造成的失焦也抓得到。 */
+function leaveOk() {
+  var un = cur ? unselectedNow() : [], n = un.length;
+  if (!dirty && !n) return true;
+  var u = '有 ' + n + ' 列統一品名打了字但沒從清單點選，離開後這些字會不見。';
+  if (confirm(n ? (dirty ? '目前這張有改動還沒儲存，而且' + u + '確定離開？' : u + '確定離開？') : '目前這張有改動還沒儲存，確定離開？')) return true;
+  /* 取消＝留在原單：品名框離開焦點後會把打的字還原，這裡把字放回框（游標進第一個），免得「留下來」字卻已經不見 */
+  un.forEach(function (x) { var bx = pkBox(x.i), ip = bx && bx.querySelector('input'); if (ip) ip.value = x.typed; });
+  if (n) focusUnselected(un[0]);
+  return false;
+}
+/* force＝true：呼叫端已處理完（例如動作失敗後要換成最新狀態），不再問 */
+async function openSlip(id, force) {
+  if (!force && !leaveOk()) return;
   try {
     var d = await API.call('/slips/' + encodeURIComponent(id));
     d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); });
@@ -436,7 +449,7 @@ async function actFail(e) {
   if (id) { try { d = await API.call('/slips/' + encodeURIComponent(id)); } catch (x) {} }
   if (d && d.status !== was) {
     alert('這個動作沒有成功：' + e.message + '\n\n這張貨單剛剛已經變成「' + (STATUS_NAME[d.status] || d.status) + '」（可能有其他人或另一個分頁處理過），畫面會更新成最新狀態。');
-    dirty = false; await openSlip(id); return;
+    dirty = false; await openSlip(id, true); return;
   }
   say(e.message, 'err');
 }
@@ -606,7 +619,7 @@ async function buildViewer() {
 
 
 window.addEventListener('scroll', function (e) { if (e.target.closest && e.target.closest('.dd')) return; Array.prototype.forEach.call(document.querySelectorAll('.pk .dd'), function (d) { d.classList.add('hidden'); var i2 = d.parentNode.querySelector('input'); if (i2) setExpanded(i2, false); }); }, true);
-window.addEventListener('beforeunload', function (e) { if (dirty) { e.preventDefault(); e.returnValue = ''; } });
+window.addEventListener('beforeunload', function (e) { if (dirty || (cur && unselectedNow().length)) { e.preventDefault(); e.returnValue = ''; } });
 </script>
 </body>
 </html>

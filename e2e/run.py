@@ -773,6 +773,108 @@ def unsel_save_flow(page, S, sid, lab, st):
     page.wait_for_timeout(500)
 
 
+def unsel_leave_flow(page, S, sid, lab, st):
+    """第 1 列統一品名打字不點選（不設 dirty）→ 離開這張要問一次：
+    ① 點側欄另一張單 → confirm（含「沒從清單點選」）→ 取消：仍在原單、字還在（框裡有字）→ 再點、確定：已切換、原單該列 DB 沒變；
+    ② 切側欄狀態（退回重拍）→ 同樣的確認：取消留在原狀態、字還在；確定換過去；
+    ③ 打字＋另有改動（dirty）→ 同一窗兩件事都講、只問一次；
+    ④ 沒打字也沒改動 → 不問。
+    beforeunload：Playwright 用 page.close(run_before_unload=True) 觸發，見 unsel_beforeunload_flow。"""
+    typed = '虛構離開品名' + str(random.randint(100, 999))
+    inp = '[data-pk="0"] input'
+    row = lambda: S.q('SELECT item_id, raw_name FROM slip_lines WHERE slip_id=? ORDER BY seq LIMIT 1', sid)[0]
+    before = (row()['item_id'], row()['raw_name'])
+    others = page.evaluate("(id)=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id).filter(x=>x!==id)", sid)
+    h2 = lambda: page.evaluate("()=>{const h=document.querySelector('#work h2');return h&&h.textContent}")
+    val_now = lambda: page.evaluate("(s)=>document.querySelector(s).value", inp)
+    # ④ 沒打字、沒改動：點另一張不問（先切過去再切回來，順便讓後面的步驟在原單）
+    page.wait_for_timeout(800)
+    check(f'{lab}：離開確認測試需要清單裡另一張單', bool(others), others)
+    if not others:
+        return
+    other = others[0]
+    DLG['log'].clear()
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(2300)                                      # 等前面步驟的暫存字過期
+    check(f'{lab}：沒未選定列也沒改動時 dirty=false', page.evaluate("()=>dirty") is False)
+    open_slip(page, other)
+    check(f'{lab}：沒打字也沒改動 → 切換單據不跳確認', not DLG['log'] and h2() == other, (DLG['log'], h2()))
+    open_slip(page, sid)
+    # ① 打字不點選 → 點另一張單
+    page.click(inp)
+    page.fill(inp, typed)
+    check(f'{lab}：打字不點選不設 dirty（離開確認不會因此變多）', page.evaluate("()=>dirty") is False)
+    DLG['log'].clear(); DLG['dismiss'] = True
+    page.click(f'#list .item[data-id="{other}"]')
+    page.wait_for_timeout(600)
+    DLG['dismiss'] = False
+    check(f'{lab}：點側欄切單據 → 跳確認、文字含「沒從清單點選」與列數', len(DLG['log']) == 1 and DLG['log'][0][0] == 'confirm' and '沒從清單點選' in DLG['log'][0][1] and '有 1 列統一品名打了字' in DLG['log'][0][1] and '改動還沒儲存' not in DLG['log'][0][1], DLG['log'])
+    eq(f'{lab}：取消 → 仍在原單', h2(), sid)
+    check(f'{lab}：取消 → 字還在框裡', val_now() == typed, val_now())
+    page.wait_for_timeout(500)
+    check(f'{lab}：取消後字不會被品名框的還原洗掉', val_now() == typed, val_now())
+    DLG['log'].clear()
+    page.click(f'#list .item[data-id="{other}"]')                    # 再點 → 確定（預設 accept）
+    page.wait_for_function("(id)=>{const h=document.querySelector('#work h2');return h&&h.textContent===id}", arg=other, timeout=15000)
+    check(f'{lab}：再點 → 確認出現一次、確定後已切換', len(DLG['log']) == 1 and '沒從清單點選' in DLG['log'][0][1], DLG['log'])
+    eq(f'{lab}：確定離開後原單該列統一品名與單上品名沒變（字沒存）', (row()['item_id'], row()['raw_name']), before)
+    # ② 切側欄狀態
+    open_slip(page, sid)
+    page.click(inp); page.fill(inp, typed)
+    DLG['log'].clear(); DLG['dismiss'] = True
+    page.click('#snav a[data-page="review.html"][data-key="returned"]')
+    page.wait_for_timeout(600)
+    DLG['dismiss'] = False
+    check(f'{lab}：切側欄狀態 → 跳同樣的確認', len(DLG['log']) == 1 and '沒從清單點選' in DLG['log'][0][1], DLG['log'])
+    check(f'{lab}：取消 → 留在原狀態、原單、字還在', page.evaluate("()=>STATUS") == 'review' and h2() == sid and val_now() == typed and page.evaluate("()=>location.hash") in ('#review', ''), (page.evaluate("()=>STATUS"), h2(), val_now(), page.evaluate("()=>location.hash")))
+    DLG['log'].clear()
+    page.click('#snav a[data-page="review.html"][data-key="returned"]')
+    page.wait_for_function("()=>STATUS==='returned'", timeout=10000)
+    check(f'{lab}：再點 → 確定 → 已換到「退回重拍」清單', len(DLG['log']) == 1 and page.evaluate("()=>cur") is None, DLG['log'])
+    page.click('#snav a[data-page="review.html"][data-key="review"]')
+    page.wait_for_function("()=>STATUS==='review'", timeout=10000)
+    page.wait_for_selector(f'#list .item[data-id="{sid}"]')
+    page.mouse.move(900, 500)                                        # 滑鼠與焦點移出側欄（懸停或焦點在側欄會展開蓋住清單）
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(500)
+    # ③ 打字＋dirty：同一窗講兩件事、只問一次
+    open_slip(page, sid)
+    page.click(inp); page.fill(inp, typed)
+    page.fill('[data-i="0"][data-k="raw_name"]', before[1] or '虛構單上品名')
+    page.evaluate("()=>{dirty=true}")
+    DLG['log'].clear(); DLG['dismiss'] = True
+    page.click(f'#list .item[data-id="{other}"]')
+    page.wait_for_timeout(600)
+    DLG['dismiss'] = False
+    check(f'{lab}：同時有改動與未選定 → 同一窗兩件事都講、只問一次', len(DLG['log']) == 1 and '改動還沒儲存' in DLG['log'][0][1] and '沒從清單點選' in DLG['log'][0][1], DLG['log'])
+    # 只有 dirty（沒打字）：舊文字不變
+    page.evaluate("()=>{document.querySelector('[data-pk=\"0\"] input').value=itemName(cur.lines[0]); if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(2300)
+    DLG['log'].clear(); DLG['dismiss'] = True
+    page.click(f'#list .item[data-id="{other}"]')
+    page.wait_for_timeout(600)
+    DLG['dismiss'] = False
+    eq(f'{lab}：只有 dirty（沒打字）→ 原本的確認文字不變', DLG['log'][-1][1] if DLG['log'] else None, '目前這張有改動還沒儲存，確定離開？')
+    page.evaluate("()=>{dirty=false}")
+    page.wait_for_timeout(300)
+
+
+def unsel_beforeunload_flow(page, S, sid, lab, st):
+    """beforeunload：Playwright 的 page.close(run_before_unload=True) 在這個環境收不到離開確認（兩次都沒有 dialog 事件，
+    連打字＋真按鍵之後也是），所以改成直接對頁面送 beforeunload 事件，檢查處理常式有沒有要求確認（defaultPrevented）：
+    沒打字也沒改動 → 不要求；打字不點選 → 要求（只有未選定列、dirty 仍是 false）。瀏覽器真的跳窗這段沒測。"""
+    ev = "()=>{const e=new Event('beforeunload',{cancelable:true});window.dispatchEvent(e);return e.defaultPrevented}"
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(2300)
+    open_slip(page, sid)
+    check(f'{lab}：沒打字也沒改動 → beforeunload 不要求離開確認', page.evaluate(ev) is False)
+    inp = '[data-pk="0"] input'
+    page.click(inp); page.fill(inp, '虛構關閉品名')
+    check(f'{lab}：打字不點選（dirty=false）→ beforeunload 要求離開確認', page.evaluate("()=>dirty") is False and page.evaluate(ev) is True)
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")      # 不要 fill('')：清空會把已選品項清掉
+    page.wait_for_timeout(2300)
+
+
 def unsel_flow(page, S, sid, lab, st):
     """第 1 列統一品名打字不點選 → 按入帳：跳「還沒選定」提醒（同時有紅色提醒時列在同一窗）；
     「回去選」不入帳且游標回到那一格、字還在；再按「照樣入帳」→ 入帳成功（這一步就是這張單真正的入帳）。"""
@@ -992,6 +1094,8 @@ def process_slip(page, S, D, M, s, final_cb=None):
     if not D.get('unsel_done'):                     # 統一品名打了字沒選定 → 入帳前提醒（2026-12-21，只提醒不擋）
         D['unsel_done'] = True
         unsel_save_flow(page, S, sid, lab, st)
+        unsel_leave_flow(page, S, sid, lab, st)
+        unsel_beforeunload_flow(page, S, sid, lab, st)
         via_unsel = unsel_flow(page, S, sid, lab, st)
     if not via_unsel:
         ck(page, '#confirmBtn', '入帳')
