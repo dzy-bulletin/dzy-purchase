@@ -1041,6 +1041,209 @@ def guard_flow(page, S, sid, lab, st):
     page.wait_for_timeout(500)
 
 
+class StallServer:
+    """假後端：回完標頭＋一半內容就不再送（模擬「伺服器回了標頭卻不把內容送完」）；OPTIONS 預檢正常回，帶 CORS。"""
+    def __init__(self):
+        self.srv = socket.socket(); self.srv.bind(('127.0.0.1', 0)); self.srv.listen(8)
+        self.port = self.srv.getsockname()[1]; self.hits = 0; self.conns = []; self.stop = False
+        import threading
+        threading.Thread(target=self.loop, daemon=True).start()
+
+    def loop(self):
+        import threading
+        self.srv.settimeout(0.5)
+        while not self.stop:
+            try:
+                c, _ = self.srv.accept()
+            except Exception:
+                continue
+            self.conns.append(c)
+            threading.Thread(target=self.serve, args=(c,), daemon=True).start()
+
+    def serve(self, c):
+        try:
+            c.settimeout(5); buf = b''
+            while b'\r\n\r\n' not in buf:
+                d = c.recv(65536)
+                if not d: return
+                buf += d
+            head = buf.split(b'\r\n\r\n')[0].decode('latin1')
+            cors = 'Access-Control-Allow-Origin: *\r\nAccess-Control-Allow-Headers: *\r\nAccess-Control-Allow-Methods: *\r\n'
+            if head.startswith('OPTIONS'):
+                c.sendall(('HTTP/1.1 204 No Content\r\n' + cors + 'Content-Length: 0\r\nConnection: close\r\n\r\n').encode()); c.close(); return
+            self.hits += 1
+            c.sendall(('HTTP/1.1 200 OK\r\n' + cors + 'Content-Type: application/json\r\nContent-Length: 5000\r\n\r\n{"ok":tr').encode())
+            time.sleep(30)                       # 不再送，直到測試結束關閉
+        except Exception:
+            pass
+
+    def close(self):
+        self.stop = True
+        for c in self.conns:
+            try: c.close()
+            except Exception: pass
+        try: self.srv.close()
+        except Exception: pass
+
+
+def guard2_flow(page, S, sid, lab, st):
+    """第二輪審查 BLOCKER 1～3：
+    ① 提醒窗開著：背景整個 inert（Tab／Shift+Tab 進不去、點不到、打不進字）；「回去選」解鎖並把字放回；「照樣儲存」鎖到儲存結束。
+    ② 切單 GET 等待期間原單鎖住、回應後解鎖；GET 失敗留在原單且解鎖；連點兩張＝最後一次完成才解鎖。
+    ③ 伺服器回了標頭卻不送完內容：超過逾時（測試把 CFG.TIMEOUT 調成 2 秒）→ 丟錯、提示、工作區解鎖。"""
+    box = lambda i: f'[data-pk="{i}"] input'
+    locked = lambda: page.evaluate("()=>document.getElementById('work').inert")
+    in_work = lambda: page.evaluate("()=>{const a=document.activeElement;return !!(a&&a.closest&&a.closest('#work'))}")
+    others = page.evaluate("(id)=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id).filter(x=>x!==id)", sid)
+    page.evaluate("()=>{if(document.activeElement)document.activeElement.blur()}")
+    page.wait_for_timeout(2300)
+    DLG['log'].clear(); DLG['dismiss'] = False
+    # ① 提醒窗開著
+    typed = '虛構丙' + str(random.randint(100, 999))
+    page.click(box(0)); page.fill(box(0), typed)
+    before_raw = page.evaluate("()=>document.querySelector('[data-i=\"0\"][data-k=\"raw_name\"]').value")
+    ck(page, '#saveBtn', '儲存（提醒窗開著測背景鎖）')
+    page.wait_for_selector('#unselBack', timeout=5000)
+    check(f'{lab}：提醒窗開著 → 工作區已鎖（inert）', locked() is True)
+    leaked = False
+    for key in ['Tab'] * 8 + ['Shift+Tab'] * 8:
+        page.keyboard.press(key)
+        if in_work(): leaked = True
+    check(f'{lab}：提醒窗開著 → Tab／Shift+Tab 不會進到背景輸入框', not leaked)
+    page.keyboard.type('豆腐')
+    eq(f'{lab}：提醒窗開著 → 打字進不了背景（明細品名沒變）', page.evaluate("()=>document.querySelector('[data-i=\"0\"][data-k=\"raw_name\"]').value"), before_raw)
+    try:
+        page.click('[data-i="0"][data-k="raw_name"]', timeout=700); blocked = False
+    except Exception:
+        blocked = True
+    check(f'{lab}：提醒窗開著 → 滑鼠點不到背景輸入框', blocked)
+    ck(page, '#unselBack', '提醒窗背景鎖：回去選')
+    page.wait_for_function("()=>!document.getElementById('unselBack')")
+    page.wait_for_timeout(700)
+    check(f'{lab}：回去選 → 背景已解鎖、busy=false', locked() is False and page.evaluate("()=>busy") is False)
+    eq(f'{lab}：回去選 → 打的字放回框內', page.evaluate("()=>document.querySelector('[data-pk=\"0\"] input').value"), typed)
+    check(f'{lab}：回去選 → 焦點回到統一品名框', page.evaluate("()=>{const a=document.activeElement;return !!(a&&a.closest&&a.closest('[data-pk=\"0\"]'))}"))
+    page.fill(box(0), typed + 'x'); page.fill(box(0), typed)       # 解鎖後確實能繼續輸入
+    # 照樣儲存：鎖到 PUT 結束
+    held = []
+    def on_put(route, req):
+        if req.method == 'PUT': held.append(route); return
+        route.continue_()
+    rx = re.compile(r'/slips/[^/?]+(\?.*)?$')
+    page.route(rx, on_put)
+    try:
+        ck(page, '#saveBtn', '儲存（提醒窗開著測：照樣儲存）')
+        page.wait_for_selector('#unselGo', timeout=5000)
+        ck(page, '#unselGo', '提醒窗背景鎖：照樣儲存')
+        for _ in range(50):
+            if held: break
+            page.wait_for_timeout(100)
+        check(f'{lab}：照樣儲存 → PUT 進行中背景仍鎖著', bool(held) and locked() is True)
+        for r in held: r.continue_()
+        held.clear()
+        page.wait_for_function("()=>document.getElementById('work').inert===false&&busy===false", timeout=8000)
+        check(f'{lab}：照樣儲存結束後解鎖', True)
+    finally:
+        page.unroute(rx, on_put)
+        for r in held:
+            try: r.continue_()
+            except Exception: pass
+    page.wait_for_timeout(500)
+    # ② 切單 GET 等待
+    if others:
+        o = others[0]; holds = []
+        def on_get(route, req):
+            if req.method == 'GET' and re.search(r'/slips/(' + '|'.join(re.escape(x) for x in others[:2] + [sid]) + r')(\?|$)', req.url) and HOLD[0]:
+                holds.append((req.url, route)); return
+            route.continue_()
+        HOLD = [True]
+        page.route(rx, on_get)
+        try:
+            DLG['log'].clear()
+            page.click(f'#list .item[data-id="{o}"]')
+            for _ in range(50):
+                if holds: break
+                page.wait_for_timeout(100)
+            check(f'{lab}：切單 GET 被扣住', bool(holds))
+            check(f'{lab}：切單 GET 等待期間原單鎖住（inert）', locked() is True)
+            try:
+                page.click('[data-i="0"][data-k="raw_name"]', timeout=700); blocked = False
+            except Exception:
+                blocked = True
+            check(f'{lab}：切單 GET 等待期間點不到原單輸入框', blocked)
+            eq(f'{lab}：切單 GET 等待期間仍是原單', page.evaluate("()=>cur.id"), sid)
+            holds.pop(0)[1].continue_()
+            page.wait_for_function("(id)=>{const h=document.querySelector('#work h2');return h&&h.textContent===id}", arg=o, timeout=15000)
+            page.wait_for_timeout(300)
+            check(f'{lab}：切單回應後解鎖', locked() is False)
+            # 失敗：GET 中止 → 留在原單且解鎖
+            holds.clear(); DLG['log'].clear()
+            def on_fail(route, req):
+                if req.method == 'GET' and re.search(r'/slips/' + re.escape(sid) + r'(\?|$)', req.url): route.abort(); return
+                route.continue_()
+            page.unroute(rx, on_get); page.route(rx, on_fail)
+            page.click(f'#list .item[data-id="{sid}"]')
+            page.wait_for_timeout(1200)
+            check(f'{lab}：切單 GET 失敗 → 跳錯誤提示', any(t == 'alert' for t, _ in DLG['log']), DLG['log'])
+            eq(f'{lab}：切單 GET 失敗 → 留在原單', page.evaluate("()=>cur.id"), o)
+            check(f'{lab}：切單 GET 失敗 → 已解鎖', locked() is False)
+            page.unroute(rx, on_fail); page.route(rx, on_get)
+            # 連點兩張：最後一次完成才解鎖
+            if True:
+                a, b = o, sid                                      # 目前開著的是 o：先點 o（舊）、再點 sid（最後一次）
+                holds.clear(); HOLD[0] = True
+                page.evaluate("([a,b])=>{openSlip(a);openSlip(b)}", [a, b])
+                for _ in range(50):
+                    if len(holds) >= 2: break
+                    page.wait_for_timeout(100)
+                check(f'{lab}：連點兩張 → 兩個 GET 都被扣住', len(holds) == 2, len(holds))
+                first = [h for h in holds if f'/slips/{a}' in h[0]]
+                second = [h for h in holds if f'/slips/{b}' in h[0]]
+                if first and second:
+                    first[0][1].continue_()                         # 舊的先回來：不能解鎖、不能換單
+                    page.wait_for_timeout(600)
+                    check(f'{lab}：連點兩張 → 舊的先回來仍鎖著、沒有被舊回應蓋掉', locked() is True and page.evaluate("()=>cur.id") == o and page.evaluate("()=>openSeq") > 0, page.evaluate("()=>cur.id"))
+                    second[0][1].continue_()
+                    page.wait_for_function("(id)=>{const h=document.querySelector('#work h2');return h&&h.textContent===id}", arg=b, timeout=15000)
+                    page.wait_for_timeout(300)
+                    check(f'{lab}：連點兩張 → 最後一張回來後解鎖並顯示最後點的那張', locked() is False)
+        finally:
+            HOLD[0] = False
+            for _, r in holds:
+                try: r.continue_()
+                except Exception: pass
+            for h in (on_get,):
+                try: page.unroute(rx, h)
+                except Exception: pass
+    # ③ 內容卡住 → 逾時解鎖
+    stall = StallServer()
+    open_slip(page, sid)
+    page.evaluate("()=>{CFG.TIMEOUT=2000}")
+    def on_stall(route, req):
+        if req.method == 'PUT': route.continue_(url=f'http://127.0.0.1:{stall.port}/stall')
+        else: route.continue_()
+    page.route(rx, on_stall)
+    try:
+        page.fill('[data-i="0"][data-k="raw_name"]', page.evaluate("()=>document.querySelector('[data-i=\"0\"][data-k=\"raw_name\"]').value"))
+        ck(page, '#saveBtn', '儲存（伺服器內容卡住，測逾時解鎖）')
+        for _ in range(40):
+            if stall.hits: break
+            page.wait_for_timeout(100)
+        check(f'{lab}：內容卡住測試：PUT 真的送到假後端（標頭已回）', stall.hits >= 1, stall.hits)
+        check(f'{lab}：內容卡住期間工作區鎖著', locked() is True)
+        t0 = time.time()
+        page.wait_for_function("()=>document.getElementById('work').inert===false&&busy===false", timeout=12000)
+        check(f'{lab}：內容卡住超過逾時 → 工作區解鎖（約 {time.time()-t0:.1f} 秒內）', True)
+        check(f'{lab}：內容卡住超過逾時 → 提示逾時', '逾時' in txt(page, '#actMsg'), txt(page, '#actMsg'))
+    finally:
+        page.unroute(rx, on_stall)
+        page.evaluate("()=>{CFG.TIMEOUT=60000}")
+        stall.close()
+    DLG['log'].clear(); DLG['dismiss'] = False
+    open_slip(page, sid)
+    page.wait_for_timeout(500)
+
+
 def unsel_flow(page, S, sid, lab, st):
     """第 1 列統一品名打字不點選 → 按入帳：跳「還沒選定」提醒（同時有紅色提醒時列在同一窗）；
     「回去選」不入帳且游標回到那一格、字還在；再按「照樣入帳」→ 入帳成功（這一步就是這張單真正的入帳）。"""
@@ -1264,6 +1467,7 @@ def process_slip(page, S, D, M, s, final_cb=None):
         unsel_beforeunload_flow(page, S, sid, lab, st)
         unsel_multi_flow(page, S, sid, lab, st)
         guard_flow(page, S, sid, lab, st)
+        guard2_flow(page, S, sid, lab, st)
         via_unsel = unsel_flow(page, S, sid, lab, st)
     if not via_unsel:
         ck(page, '#confirmBtn', '入帳')

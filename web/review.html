@@ -128,11 +128,14 @@ var cur = null;      // 目前貨單（可編輯副本）
 var dirty = false;
 /* 動作執行鎖（2026-12-21）：儲存／入帳／退回／重新開放／取消入帳／重新辨識只准同時一個；
    進到「送後端」階段就把整個工作區 inert（不能點、不能打字、不能對焦），回應回來前不會有人改明細，回應也就不會蓋掉後續修改。
-   動作進行中不准切單據／切側欄狀態（提示「處理中，請稍候」），所以 cur 不會在 await 之間換成別張。 */
-var busy = false, openSeq = 0;
+   動作進行中不准切單據／切側欄狀態（提示「處理中，請稍候」），所以 cur 不會在 await 之間換成別張。
+   工作區 inert 有兩個來源，任一個成立就鎖：actLocked（動作／提醒窗，lockEdit 設、leave 或提醒窗按「回去選」解）、
+   loadingSeq（切單 GET 等待中，openSlip 設；只認「最後一次點的那張」，被作廢或結束時解）。 */
+var busy = false, openSeq = 0, actLocked = false, loadingSeq = 0;
+function applyLock() { var w = $('work'); if (w) w.inert = actLocked || !!loadingSeq; }
 function enter() { if (busy) { say('處理中，請稍候', 'info'); return false; } busy = true; return true; }
-function leave() { busy = false; var w = $('work'); if (w) w.inert = false; }
-function lockEdit() { var w = $('work'); if (w) w.inert = true; }
+function leave() { busy = false; actLocked = false; applyLock(); }
+function lockEdit() { actLocked = true; applyLock(); }
 var ITEMS = {};      // id → {id,name,category,base_unit}（品名快取，用來顯示 item_id 對應的名字）
 var sugCache = {};   // vendor_id|raw → 建議清單
 
@@ -148,7 +151,7 @@ function setStatus(k) {
   if (!STATUSES[k] || k === STATUS) return;
   if (busy) { location.hash = STATUS; say('處理中，請稍候', 'info'); return; }
   if (!leaveOk()) { location.hash = STATUS; return; }
-  openSeq++; STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
+  openSeq++; loadingSeq = 0; applyLock(); STATUS = k; dirty = false; cur = null; $('listTitle').textContent = STATUSES[k];
   $('work').innerHTML = '<div class="detail muted">請從左側選一張貨單</div>'; loadList();
 }
 async function loadCounts(curList) {
@@ -186,7 +189,7 @@ async function loadList() {
 var photoUrls = [];
 function freePhotos() { photoUrls.forEach(function (u) { URL.revokeObjectURL(u); }); photoUrls = []; }
 /* 離開這張（切單據、切側欄狀態）前的確認：有改動沒儲存，或統一品名打了字沒從清單點選（這種字不設 dirty、離開就消失），兩件事講在同一窗。
-   沒有這兩種情況＝不問。unselectedNow 靠品名框失焦時暫存的字（2 秒），點側欄造成的失焦也抓得到。 */
+   沒有這兩種情況＝不問。unselectedNow 靠品名框失焦時暫存的字（l._typed，不會過期，切單才清），點側欄造成的失焦也抓得到。 */
 function leaveOk() {
   var un = cur ? unselectedNow() : [], n = un.length;
   if (!dirty && !n) return true;
@@ -200,12 +203,14 @@ function leaveOk() {
 async function openSlip(id, force) {
   if (!force) { if (busy) { say('處理中，請稍候', 'info'); return; } if (!leaveOk()) return; }
   var my = ++openSeq;   /* 連點兩張單：只認最後一次點的那張，慢回來的舊回應丟掉 */
+  loadingSeq = my; applyLock();   /* 等回應期間原單鎖住：不然這段時間打的字會在回應回來時被無聲蓋掉 */
   try {
     var d = await API.call('/slips/' + encodeURIComponent(id));
     if (my !== openSeq) return;
     d.lines = (d.lines || []).map(function (l) { return Object.assign({ checked: 0, flags: [], item_id: null }, l); });
     cur = d; dirty = false; freePhotos(); render(); loadList();
   } catch (e) { alert(e.message); }
+  finally { if (loadingSeq === my) { loadingSeq = 0; applyLock(); } }   /* 失敗也解鎖，留在原單；已被更新的點擊取代就交給那一次解 */
 }
 
 function render() {
@@ -528,6 +533,7 @@ function unselectedNow() {
 function askUnselected(un, warns, mode) {
   var sv = mode === 'save';
   return new Promise(function (resolve) {
+    lockEdit();   /* 提醒窗開著期間背景整個鎖住（Tab 進不去、改不了），提醒窗列的清單才不會被偷偷改掉；un 是開窗那一刻算好的 */
     var rows = un.map(function (u) {
       var l = cur.lines[u.i], raw = (l.raw_name || '').trim();
       if (sv) return '<li>第 ' + (u.i + 1) + ' 列「' + esc(u.typed) + '」' + (l.item_id ? '：統一品名維持原本選的「' + esc(itemName(l)) + '」' : '：統一品名維持空白') + '</li>';
@@ -538,7 +544,7 @@ function askUnselected(un, warns, mode) {
       (!sv && warns.length ? '<p class="r" style="line-height:1.6;margin-top:.6rem">另外還有 ' + warns.length + ' 項紅色提醒沒對上：</p><ul style="line-height:1.7;padding-left:1.2rem;margin:.2rem 0">' + warns.map(function (w) { return '<li>' + esc(w) + '</li>'; }).join('') + '</ul><p class="muted">成本與損益以各列金額為準。</p>' : '') + '</div>' +
       '<div class="row" style="margin-top:1rem"><button id="unselBack" type="button" class="primary">回去選</button><button id="unselGo" type="button">照樣' + (sv ? '儲存' : '入帳') + '</button></div></div></div>';
     $('unselBack').focus();
-    function done(v) { document.removeEventListener('keydown', onEsc); $('ovHost').innerHTML = ''; resolve(v); }
+    function done(v) { document.removeEventListener('keydown', onEsc); $('ovHost').innerHTML = ''; if (!v) { actLocked = false; applyLock(); } resolve(v); }   /* 回去選：先解鎖再讓呼叫端恢復輸入與焦點；照樣：鎖維持到動作結束（leave） */
     function onEsc(e) { if (e.key === 'Escape') { e.preventDefault(); done(false); } }
     document.addEventListener('keydown', onEsc);
     $('unselBack').onclick = function () { done(false); };

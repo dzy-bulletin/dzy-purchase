@@ -23,17 +23,28 @@ var API = (function () {
     var body = opts.body;
     if (body && !(body instanceof FormData)) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(body); }
     if (CFG.UNCONFIGURED) throw ApiError('NETWORK', '尚未設定伺服器網址（部署時要把 config.js 的 __FUNNEL__ 換成實際網址）', 0);
+    /* 逾時涵蓋「拿到標頭」到「讀完內容」整段（2026-12-21）：伺服器回了標頭卻不把內容送完，也要在時限到時中斷並丟錯，
+       呼叫端的 finally 才解得開畫面鎖。用 Promise.race 保底：即使瀏覽器沒讓讀內容的 promise 因 abort 而結束，這裡也會結束。 */
     var ctl = new AbortController();
-    var timer = setTimeout(function () { ctl.abort(); }, opts.timeout || CFG.TIMEOUT);
-    var res;
+    var timedOut = false, timer;
+    var deadline = new Promise(function (_, reject) {
+      timer = setTimeout(function () { timedOut = true; try { ctl.abort(); } catch (e) {} reject(ApiError('NETWORK', '伺服器回應逾時，請稍後再試', 0)); }, opts.timeout || CFG.TIMEOUT);
+    });
+    deadline.catch(function () {});
+    function guard(p) { return Promise.race([p, deadline]); }
+    var res, blob = null, j = null;
     try {
-      res = await fetch(CFG.API_BASE + path, { method: opts.method || 'GET', headers: headers, body: body, signal: ctl.signal });
-    } catch (e) {
-      throw ApiError('NETWORK', '連不上伺服器，請檢查網路', 0);
+      try {
+        res = await guard(fetch(CFG.API_BASE + path, { method: opts.method || 'GET', headers: headers, body: body, signal: ctl.signal }));
+        if (opts.raw && res.ok) blob = await guard(res.blob());
+        else { try { j = await guard(res.json()); } catch (e) { if (timedOut) throw e; } }
+      } catch (e) {
+        if (e && e.code === 'NETWORK') throw e;
+        throw ApiError('NETWORK', timedOut ? '伺服器回應逾時，請稍後再試' : '連不上伺服器，請檢查網路', 0);
+      }
+      if (timedOut) throw ApiError('NETWORK', '伺服器回應逾時，請稍後再試', 0);
     } finally { clearTimeout(timer); }
-    if (opts.raw && res.ok) return res.blob();
-    var j = null;
-    try { j = await res.json(); } catch (e) {}
+    if (blob) return blob;
     if (res.status === 401 && !opts.noAuthRedirect) {
       clearSession();
       if (typeof API.onUnauthorized === 'function') API.onUnauthorized(j && j.message);
