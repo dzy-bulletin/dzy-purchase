@@ -242,3 +242,46 @@ test('唯讀：查詢前後資料庫沒有任何寫入', async () => {
     assert.strictEqual(changes(), before);
   } finally { await x.t.close(); }
 });
+
+// 加稅廠商要跳過沒有未稅價的那筆找前一筆，所以最後一筆 netPrice 是 null 時要多回一筆有未稅價的
+const UNKNOWN = { tax_included: 1, tax: null, total: 420 };
+const SPLIT = { tax_included: 1, tax: 20, total: 420 };
+
+test('最後一張 unknown、前面有 split → 回兩筆（多回的是最近一筆有未稅價的，排在前面）', async () => {
+  const x = await start();
+  try {
+    const v = x.vendor('虛構甲商行'), i = x.item('假品項甲');
+    x.slip([{ item_id: i, unit_price: 40, qty: 1 }], Object.assign({ vendor_id: v, doc_date: '2026-10-01' }, SPLIT));
+    x.slip([{ item_id: i, unit_price: 42, qty: 2 }], Object.assign({ vendor_id: v, doc_date: '2026-10-02' }, SPLIT));
+    x.slip([{ item_id: i, unit_price: 44, qty: 3 }], Object.assign({ vendor_id: v, doc_date: '2026-10-03' }, UNKNOWN));
+    x.slip([{ item_id: i, unit_price: 46, qty: 4 }], Object.assign({ vendor_id: v, doc_date: '2026-10-04' }, UNKNOWN));
+    assert.deepStrictEqual(await x.prices(), [
+      { vendor: '虛構甲商行', itemId: i, itemName: '假品項甲', unit: '包', price: 42, netPrice: 42 * (400 / 420), docDate: '2026-10-02', qty: 2 },
+      { vendor: '虛構甲商行', itemId: i, itemName: '假品項甲', unit: '包', price: 46, netPrice: null, docDate: '2026-10-04', qty: 4 },
+    ]);
+  } finally { await x.t.close(); }
+});
+
+test('整組都是 unknown → 只回最後一筆；別的單位、別的廠商的未稅價不借用', async () => {
+  const x = await start();
+  try {
+    const a = x.vendor('虛構甲商行'), b = x.vendor('虛構乙商行'), i = x.item('假品項甲');
+    x.slip([{ item_id: i, unit: '斤', unit_price: 31 }], Object.assign({ vendor_id: a, doc_date: '2026-10-01' }, SPLIT));
+    x.slip([{ item_id: i, unit: '包', unit_price: 32 }], Object.assign({ vendor_id: b, doc_date: '2026-10-02' }, SPLIT));
+    x.slip([{ item_id: i, unit: '包', unit_price: 33 }], Object.assign({ vendor_id: a, doc_date: '2026-10-03' }, UNKNOWN));
+    x.slip([{ item_id: i, unit: '包', unit_price: 34 }], Object.assign({ vendor_id: a, doc_date: '2026-10-04' }, UNKNOWN));
+    assert.deepStrictEqual((await x.prices()).filter((r) => r.vendor === '虛構甲商行' && r.unit === '包').map((r) => [r.price, r.netPrice]), [[34, null]]);
+    assert.strictEqual((await x.prices()).length, 3);
+  } finally { await x.t.close(); }
+});
+
+test('最後一筆有未稅價 → 只回一筆，即使更早的是 unknown', async () => {
+  const x = await start();
+  try {
+    const v = x.vendor('虛構甲商行'), i = x.item('假品項甲');
+    x.slip([{ item_id: i, unit_price: 40 }], Object.assign({ vendor_id: v, doc_date: '2026-10-01' }, SPLIT));
+    x.slip([{ item_id: i, unit_price: 42 }], Object.assign({ vendor_id: v, doc_date: '2026-10-02' }, UNKNOWN));
+    x.slip([{ item_id: i, unit_price: 44 }], { vendor_id: v, doc_date: '2026-10-03' });
+    assert.deepStrictEqual((await x.prices()).map((r) => [r.price, r.netPrice]), [[44, 44]]);
+  } finally { await x.t.close(); }
+});

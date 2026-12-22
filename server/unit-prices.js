@@ -5,25 +5,31 @@ const calc = require('./calc');
 
 const unitOf = (u) => String(u == null ? '' : u).trim() || null;      // null、空字串、空白（含全形）都是「沒寫」
 
-// 回傳依「採用的那一筆」由舊到新排（單據日期、入帳時間、單號、列號）；同一天的兩筆，後面的就是後入帳的
+// 每組回最後一筆；最後一筆沒有未稅價（稅別 unknown）時，再多回同組最近一筆有未稅價的——加稅廠商要跳過沒有的往前找。
+// 回傳由舊到新排（單據日期、入帳時間、單號、列號）；同一天的兩筆，後面的就是後入帳的
 function list(db, storeId) {
   const names = new Map(db.prepare('SELECT id, name FROM vendors').all().map((v) => [v.id, v.name]));
-  const latest = new Map();
+  const latest = new Map(), latestNet = new Map();                     // key → { at, row }；at＝先後順序
+  let at = 0;
   for (const l of calc.confirmedLines(db, { storeId })) {
     if (!l.doc_date || l.item_id == null || !(Number.isFinite(l.unit_price) && l.unit_price > 0)) continue;
     const vendor = names.get(l.vendor_id) || l.vendor_name_raw || '';
     const unit = unitOf(l.unit);
     const key = JSON.stringify([vendor, l.item_id, unit]);
     const status = calc.taxStatusOf(l);
-    latest.delete(key);                                               // 先刪再放，Map 的順序才會跟著最後一筆走
-    latest.set(key, {
+    const row = {
       vendor, itemId: l.item_id, itemName: l.item_name || '', unit,
       price: l.unit_price,                                            // 單上印的單價，不換算
       netPrice: status === 'unknown' ? null : l.unit_price * calc.netRatio(l),
       docDate: l.doc_date, qty: l.qty,
-    });
+    };
+    const hit = { at: at++, row };
+    latest.set(key, hit);
+    if (row.netPrice != null) latestNet.set(key, hit);
   }
-  return [...latest.values()];
+  const out = [...latest.values()];
+  for (const [key, hit] of latest) if (hit.row.netPrice == null && latestNet.has(key)) out.push(latestNet.get(key));
+  return out.sort((a, b) => a.at - b.at).map((x) => x.row);
 }
 
 module.exports = { list };
