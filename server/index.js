@@ -12,6 +12,7 @@ const { ApiError, sendJson, readBody, parseMultipart } = require('./http-util');
 const { evaluate, parseNum, parseManualDate, hasRed } = require('./postprocess');
 const calc = require('./calc');
 const priceFeed = require('./price-feed');
+const unitPrices = require('./unit-prices');
 const { createWorker } = require('./worker');
 const { createPnlPush } = require('./pnl-push');
 const dzyClient = require('./dzy');
@@ -468,6 +469,12 @@ function makeApp(cfg, opts) {
     };
     return priceFeed.page(db, p.store_id, int('after'), int('limit'));
   });
+  // 進貨單價（營運系統叫貨頁）：認證與門市名單比照上面的入帳事件；只讀，店別只認金鑰通道驗出來的門市
+  route('GET', /^\/svc\/unit-prices$/, ['store'], async ({ p }) => {
+    if (!p.via_service_key) throw new ApiError('FORBIDDEN', '進貨單價只能用服務金鑰讀取');
+    if (!cfg.PRICE_FEED_STORES.includes(String(p.code || '').toUpperCase())) throw new ApiError('FORBIDDEN', '這家門市沒有開貨單價格同步');
+    return { asOf: isoNow(), prices: unitPrices.list(db, p.store_id) };
+  });
   require('./pnl-map')(rctx);
   require('./health')(rctx);
   // ---------- 會計從鼎兆元管理系統嵌入 ----------
@@ -493,8 +500,8 @@ function makeApp(cfg, opts) {
           if (sp) {                                                  // 服務金鑰通道：只放行上傳與查自己
             const ok = (req.method === 'POST' && sub === '/slips') || (req.method === 'GET' && sub === '/slips' && url.searchParams.get('mine') === '1')
               || (req.method === 'GET' && sub === '/vendors' && !url.searchParams.has('all')) || (req.method === 'GET' && /^\/photos\/[^/]+\/\d+$/.test(sub))
-              || (req.method === 'GET' && sub === '/svc/price-feed');
-            if (!ok) throw new ApiError('FORBIDDEN', '服務金鑰只能用於上傳貨單、查詢廠商、查詢自己門市的貨單和照片，以及讀取入帳事件');
+              || (req.method === 'GET' && (sub === '/svc/price-feed' || sub === '/svc/unit-prices'));
+            if (!ok) throw new ApiError('FORBIDDEN', '服務金鑰只能用於上傳貨單、查詢廠商、查詢自己門市的貨單和照片，以及讀取入帳事件和進貨單價');
             p = sp; A.requireRole(p, ...r.roles);
           } else {
             p = A.authenticate(db, req, now(), authOpts());
