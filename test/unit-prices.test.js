@@ -285,3 +285,28 @@ test('最後一筆有未稅價 → 只回一筆，即使更早的是 unknown', a
     assert.deepStrictEqual((await x.prices()).map((r) => [r.price, r.netPrice]), [[44, 44]]);
   } finally { await x.t.close(); }
 });
+
+test('順序：同一天回兩筆時，先入帳（有未稅價）的在前、後入帳的在後', async () => {
+  const x = await start();
+  try {
+    const v = x.vendor('虛構甲商行'), i = x.item('假品項甲');
+    // 單號刻意反著排：順序要看入帳時間，不是單號
+    x.slip([{ item_id: i, unit_price: 46 }], Object.assign({ id: 'A-later', vendor_id: v, confirmed_at: '2026-10-12T09:00:00.000Z' }, UNKNOWN));
+    x.slip([{ item_id: i, unit_price: 42 }], Object.assign({ id: 'B-earlier', vendor_id: v, confirmed_at: '2026-10-12T08:00:00.000Z' }, SPLIT));
+    assert.deepStrictEqual((await x.prices()).map((r) => [r.price, r.netPrice === null]), [[42, false], [46, true]]);
+  } finally { await x.t.close(); }
+});
+
+test('順序：整個陣列照單據日期、入帳時間、單號、列號由舊到新，多回的那筆插在它原本的位置', async () => {
+  const x = await start();
+  try {
+    const v = x.vendor('虛構甲商行');
+    const [a, b, c, d] = ['假品項甲', '假品項乙', '假品項丙', '假品項丁'].map((n) => x.item(n));
+    const at = '2026-10-20T00:00:00.000Z';
+    x.slip([{ item_id: c, unit_price: 5 }], { id: 'P9', vendor_id: v, doc_date: '2026-10-05', confirmed_at: at });
+    x.slip([{ item_id: a, unit_price: 2 }], Object.assign({ id: 'P1', vendor_id: v, doc_date: '2026-10-02', confirmed_at: at }, SPLIT));
+    x.slip([{ item_id: a, unit_price: 6 }], Object.assign({ id: 'P2', vendor_id: v, doc_date: '2026-10-06', confirmed_at: at }, UNKNOWN));
+    x.slip([{ item_id: d, unit_price: 3 }, { item_id: b, unit_price: 4 }], { id: 'P3', vendor_id: v, doc_date: '2026-10-03', confirmed_at: at });
+    assert.deepStrictEqual((await x.prices()).map((r) => r.price), [2, 3, 4, 5, 6]);
+  } finally { await x.t.close(); }
+});
