@@ -9,6 +9,10 @@ key 的規則（KEY_JS 與 SCAN_JS 共用同一段邏輯，不可分岔，否則
   有 id → #id；有 data-r → a[data-r=名字]；
   下拉與輸入 → tag+class（選項文字會隨登入者而變，拿來當識別會每個人都不同）；
   其他 → tag「前 24 字」。
+  掃描可見性（2026-12-23）：position:fixed 的元素 offsetParent 為 null，另以 isFixedShown 判斷（教學頁燈箱 #lbx 原本因此掃不到、點了卻對不上）。
+  其他只有「✕」的刪除鈕 → button「✕」[aria-label]（核對頁刪多餘列、品項換算刪單位），不再共用 button「✕」。
+  例外（2026-12-22）：#thumbs 裡的刪縮圖鈕（無 id／class、文字只有「✕」）→ 固定 key button「✕」@#thumbs，
+  只影響這一種按鈕，其他按鈕的 key 不變。
 """
 
 _KEY_LOGIC = """
@@ -21,6 +25,11 @@ _KEY_LOGIC = """
   if (e.dataset && e.dataset.page) return 'nav[' + e.dataset.page + '#' + e.dataset.key + ']';
   if (e.closest && e.closest('.sug')) return 'button.sug';
   if (e.classList && e.classList.contains('sthumb')) return 'button.sthumb';   // 我的上傳縮圖：張數文字會變
+  // 門市上傳頁「待送出縮圖」右上角的刪除鈕：沒有 id／class，文字只有「✕」，
+  // 張數隨拍的張數而變，不能用序位 → 固定 key＝容器 #thumbs 內的按鈕（web/upload.html 不可改，在測試這邊解決）
+  if (e.tagName === 'BUTTON' && e.closest && e.closest('#thumbs')) return 'button「✕」@#thumbs';
+  // 其他只有「✕」的刪除鈕（核對頁刪多餘列 data-del、品項換算刪單位 data-d）：列序位會變、文字都一樣 → 用各自固定的 aria-label 區分
+  if (e.tagName === 'BUTTON' && (e.textContent || '').trim() === '✕' && e.getAttribute('aria-label')) return 'button「✕」[' + e.getAttribute('aria-label') + ']';
   if (e.dataset && e.dataset.p !== undefined && e.tagName === 'BUTTON') return 'button.photo';
   const cls = (typeof e.className === 'string' && e.className.trim())
     ? '.' + e.className.trim().split(/\\s+/)[0] : '';
@@ -43,10 +52,15 @@ KEY_JS = """
 
 SCAN_JS = """
 () => {
+  // position:fixed 的元素 offsetParent 永遠是 null（例：教學頁燈箱的 #lbx），要另外用版面框與 visibility 判斷
+  const isFixedShown = (e) => {
+    const cs = getComputedStyle(e);
+    return cs.position === 'fixed' && cs.visibility !== 'hidden' && cs.display !== 'none' && e.getClientRects().length > 0;
+  };
   const keyOf = (e) => {%s};
   const sel = 'button, a[href], a[data-r], summary, input[type=checkbox], select';
   return [...document.querySelectorAll(sel)]
-    .filter(e => e.offsetParent !== null || e.tagName === 'SUMMARY')
+    .filter(e => e.offsetParent !== null || e.tagName === 'SUMMARY' || isFixedShown(e))
     .map(keyOf);
 }
 """ % _KEY_LOGIC
