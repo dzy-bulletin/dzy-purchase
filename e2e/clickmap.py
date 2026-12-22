@@ -9,6 +9,8 @@ key 的規則（KEY_JS 與 SCAN_JS 共用同一段邏輯，不可分岔，否則
   有 id → #id；有 data-r → a[data-r=名字]；
   下拉與輸入 → tag+class（選項文字會隨登入者而變，拿來當識別會每個人都不同）；
   其他 → tag「前 24 字」。
+  例外（2026-12-22）：#thumbs 裡的刪縮圖鈕（無 id／class、文字只有「✕」）→ 固定 key button「✕」@#thumbs，
+  只影響這一種按鈕，其他按鈕的 key 不變。
 """
 
 _KEY_LOGIC = """
@@ -21,6 +23,9 @@ _KEY_LOGIC = """
   if (e.dataset && e.dataset.page) return 'nav[' + e.dataset.page + '#' + e.dataset.key + ']';
   if (e.closest && e.closest('.sug')) return 'button.sug';
   if (e.classList && e.classList.contains('sthumb')) return 'button.sthumb';   // 我的上傳縮圖：張數文字會變
+  // 門市上傳頁「待送出縮圖」右上角的刪除鈕：沒有 id／class，文字只有「✕」，
+  // 張數隨拍的張數而變，不能用序位 → 固定 key＝容器 #thumbs 內的按鈕（web/upload.html 不可改，在測試這邊解決）
+  if (e.tagName === 'BUTTON' && e.closest && e.closest('#thumbs')) return 'button「✕」@#thumbs';
   if (e.dataset && e.dataset.p !== undefined && e.tagName === 'BUTTON') return 'button.photo';
   const cls = (typeof e.className === 'string' && e.className.trim())
     ? '.' + e.className.trim().split(/\\s+/)[0] : '';

@@ -368,6 +368,9 @@ def read_mine(page):
         ret:e.classList.contains('ret'), text:e.innerText}))""")
 
 
+PICK = {'clicked': False}   # #pickBtn（從相簿選）整輪是否已點過；種子沒有多張照片時由 ui_upload 補一段固定步驟
+
+
 def ui_upload(page, S, D, s, how='normal'):
     """門市在手機頁上傳一張貨單。how: normal／offline"""
     store = s['store']
@@ -386,17 +389,22 @@ def ui_upload(page, S, D, s, how='normal'):
     if len(files) > 1:
         with page.expect_file_chooser() as fc:
             ck(page, '#pickBtn', '從相簿選')
+        PICK['clicked'] = True
         fc.value.set_files(files[1:])
         page.wait_for_function(f"()=>document.querySelectorAll('#thumbs .thumb').length=={len(files)}", timeout=15000)
-    if len(files) >= 2 and s['idx'] % 2 == 0:       # 多拍一張再刪掉
+    # 多拍一張再刪掉：原本只有 ≥2 張且 idx 為偶數才走；種子（例 9090）若整輪都沒有多張照片，#pickBtn 就整輪沒被點到（按鈕稽核漏測）。
+    # 所以整輪還沒點過 #pickBtn 時，不論張數都走一次（張數上限 6 張內），其餘情境的條件不變。
+    if (len(files) >= 2 and s['idx'] % 2 == 0) or (not PICK['clicked'] and len(files) < 6):
         with page.expect_file_chooser() as fc:
             ck(page, '#pickBtn', '從相簿選')
+        PICK['clicked'] = True
         fc.value.set_files(files[0])
         page.wait_for_function(f"()=>document.querySelectorAll('#thumbs .thumb').length=={len(files) + 1}", timeout=15000)
         ck(page, '#thumbs .thumb:last-child button', '刪除縮圖')
         page.wait_for_function(f"()=>document.querySelectorAll('#thumbs .thumb').length=={len(files)}")
         check(f'{s["idx"]}：縮圖 ✕ 刪除後張數減一', True)
     eq(f'{s["idx"]}：縮圖張數＝拍的張數', page.evaluate("()=>document.querySelectorAll('#thumbs .thumb').length"), len(files))
+    scan(page, '門市上傳頁（已選好照片、縮圖在）')     # 縮圖刪除鈕只有這時看得到；不能只靠離線那一輪的掃描
     check('選好廠商與照片後「送出」可按', not page.evaluate("()=>document.getElementById('sendBtn').disabled"))
     if how == 'offline':
         page.context.set_offline(True)
