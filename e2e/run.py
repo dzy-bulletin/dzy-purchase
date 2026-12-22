@@ -1681,6 +1681,14 @@ def counts_expected(S, brand):
 
 def check_counts(page, S, brand, label):
     page.wait_for_timeout(700)
+    # 側欄筆數是頁面另外向伺服器要的；機器忙時 700ms 不夠（2026-12-23 種子 9090 曾讀到全 0）。
+    # 這時資料庫已定案，所以明確等到頁面顯示追上資料庫（最多 15 秒）；追不上就照原斷言報失敗，不放寬比對。
+    want = counts_expected(S, brand)
+    try:
+        page.wait_for_function("""(w)=>{const o={};document.querySelectorAll('#snav [data-cnt]').forEach(e=>o[e.dataset.cnt]=e.textContent.trim());
+            return Object.keys(w).every(k=>(parseInt(o[k]||'0',10)||0)===w[k])}""", arg=want, timeout=15000)
+    except Exception:
+        pass
     got = page.evaluate("()=>{const o={};document.querySelectorAll('#snav [data-cnt]').forEach(e=>o[e.dataset.cnt]=e.textContent.trim());return o}")
     exp = counts_expected(S, brand)
     eq(f'{label}：側欄各狀態筆數', {k: int(got.get(k) or 0) for k in exp}, exp)
@@ -1688,6 +1696,14 @@ def check_counts(page, S, brand, label):
 
 def check_list(page, S, D, M, brand, status, slips_by_sid, label):
     page.wait_for_timeout(500)
+    # 清單是切頁後非同步載入的；機器忙時 500ms 不夠（2026-12-23 種子 9090 第 1 批清單曾讀到空）。
+    # 資料庫此時已定案，明確等到清單的單號與資料庫一致（最多 15 秒）；等不到就照下面原斷言報失敗，不放寬比對。
+    want_ids = [r['id'] for r in S.q('SELECT id FROM slips WHERE brand_id=? AND status=? ORDER BY uploaded_at, id', brand, status)]
+    try:
+        page.wait_for_function("""(w)=>JSON.stringify([...document.querySelectorAll('#list .item[data-id]')].map(e=>e.dataset.id))===JSON.stringify(w)""",
+                               arg=want_ids, timeout=15000)
+    except Exception:
+        pass
     rows = page.evaluate("""()=>[...document.querySelectorAll('#list .item[data-id]')].map(e=>({id:e.dataset.id,
         vendor:e.querySelector('.vn').innerText, dot:e.querySelector('.d').className, lines:[...e.children].map(c=>c.innerText.trim())}))""")
     db = S.q('SELECT id FROM slips WHERE brand_id=? AND status=? ORDER BY uploaded_at, id', brand, status)
@@ -1892,10 +1908,26 @@ def acc_brand_pass(P, S, D, M, slips, by_sid, brand, wave):
     check_counts(page, S, brand, f'第{wave}批處理後')
 
 
+def wait_login_screen(page, what):
+    """goto 之後等登入畫面。逾時就把頁面當下狀態（網址、有沒有殘留登入、哪個區塊顯示、頁面錯誤）一起丟出來，
+    之後再發生時才能分辨是機器太忙還是產品行為（2026-12-23：種子 12345 第 2 批登入曾等不到 #loginBtn，當時沒留任何現場）。"""
+    try:
+        page.wait_for_selector('#loginBtn', timeout=30000)
+    except Exception as e:
+        try:
+            st = page.evaluate("""()=>({url:location.href, ready:document.readyState,
+                sess:Object.keys(localStorage).filter(k=>/purchase/i.test(k)),
+                app:(document.getElementById('app')||{}).className, login:(document.getElementById('login')||{}).className,
+                body:(document.body?document.body.innerText:'').slice(0,160)})""")
+        except Exception as e2:
+            st = f'（連現場都讀不到：{e2}）'
+        raise AssertionError(f'{what}：等不到登入畫面 #loginBtn；現場={st}') from e
+
+
 def acc_login_first(P, D, a, screen):
     page = P['acc']
     page.goto(url('review.html'))
-    page.wait_for_selector('#loginBtn')
+    wait_login_screen(page, '會計首次登入')
     eq('核對頁標題', page.title(), TITLE)
     guide_flow(page, 'acc', False)
     ui_login(page, a['username'], a['pass0'], screen)
@@ -1906,7 +1938,7 @@ def acc_login_first(P, D, a, screen):
 def acc_login(P, a):
     page = P['acc']
     page.goto(url('review.html'))
-    page.wait_for_selector('#loginBtn')
+    wait_login_screen(page, '會計登入')
     ui_login(page, a['username'], a['pass1'], '會計登入畫面')
     page.wait_for_selector('#list')
 
@@ -2217,6 +2249,7 @@ def settings_items(P, S, D, M, brand):
         ck(page, f'#tb [data-u="{ids[some[0]]}"]', '單位換算')
         page.wait_for_selector('#uSave')
         ck(page, '#addU', '新增單位')
+        scan(page, '設定-單位換算（新增一列後）')       # 新列的 ✕ 刪除鈕此時才出現
         n = page.evaluate("()=>document.querySelectorAll('#panel .unitrow').length")
         page.fill(f'#panel [data-i="{n - 1}"][data-k="unit"]', 'ZZ')
         ck(page, '#uSave', '儲存換算（缺係數）')
