@@ -141,7 +141,8 @@ function costReport(db, opts) {
     by_store: list(stores).map(([k, c]) => { const [id, store] = k.split('\t'); return { store_id: Number(id), store, amount: fromCents(c) }; }) };
 }
 
-// 價格變動：入帳時呼叫。每列（有 item_id 且已換算）跟「同品牌同品項、排在本張之前的最近一筆已入帳列」比
+// 價格變動（單張版）：每列（有 item_id 且已換算）跟「同品牌同品項、排在本張之前的最近一筆已入帳列」比。
+// 伺服器現在入帳／取消入帳都改走下面的 refreshPriceAlerts（會連帶重算受影響的其他張）；這支只留給單元測試與舊呼叫端，不會回頭重算別張。
 function generatePriceAlerts(db, slipId, createdAt) {
   const s = db.prepare('SELECT * FROM slips WHERE id = ?').get(slipId);
   if (!s || s.status !== 'confirmed') return 0;
@@ -160,9 +161,47 @@ function generatePriceAlerts(db, slipId, createdAt) {
   }
   return n;
 }
+// 重算某幾個品項的價格提醒（2026-12-23）：入帳、取消入帳之後呼叫。
+// 提醒＝「同品牌同品項，每一列已入帳明細 vs 排在它前面、不同張的最近一列」。補一張較早日期的單、或前一筆被取消入帳，後面那一張的基準就變了：
+// 這裡把該品項全部已入帳列照日期順序重新比一遍，跟資料庫現有的提醒對帳——沒變的保留（id、建立時間不動）、數字變了就原地更新、不該有了就刪、新出現的才新增。
+// 排序鍵與 generatePriceAlerts 相同（進貨日期、入帳時間、單號、列序）。回傳 {added, updated, removed}
+function refreshPriceAlerts(db, brandId, itemIds, createdAt) {
+  const out = { added: 0, updated: 0, removed: 0 };
+  const key = (l) => [l.doc_date || '', l.confirmed_at || '', l.slip_id, String(l.seq).padStart(6, '0')].join('|');
+  const cmp = (a, b) => (key(a) < key(b) ? -1 : key(a) > key(b) ? 1 : 0);
+  for (const itemId of [...new Set((itemIds || []).filter((x) => x != null))]) {
+    const lines = confirmedLines(db, { brandId, itemId }).filter((l) => l.converted).sort(cmp);
+    const want = new Map();
+    lines.forEach((l, i) => {
+      let prev = null;
+      for (let j = i - 1; j >= 0; j--) if (lines[j].slip_id !== l.slip_id) { prev = lines[j]; break; }       // 同一張內的列不互比
+      if (!prev || !(prev.unit_cost > 0) || Math.abs(cents(l.unit_cost) - cents(prev.unit_cost)) < 1) return;
+      const pct = Math.round(((l.unit_cost - prev.unit_cost) / prev.unit_cost) * 1000) / 10;
+      want.set(l.line_id, { slip_id: l.slip_id, prev: prev.unit_cost, neu: l.unit_cost, pct, dir: l.unit_cost > prev.unit_cost ? 'up' : 'down' });
+    });
+    const have = db.prepare('SELECT id, line_id, prev_price, new_price, pct, direction FROM price_alerts WHERE item_id = ?').all(itemId);
+    const seen = new Set();
+    for (const a of have) {
+      const w = want.get(a.line_id);
+      if (!w || seen.has(a.line_id)) { db.prepare('DELETE FROM price_alerts WHERE id = ?').run(a.id); out.removed++; continue; }
+      seen.add(a.line_id);
+      if (a.prev_price !== w.prev || a.new_price !== w.neu || a.pct !== w.pct || a.direction !== w.dir) {
+        db.prepare('UPDATE price_alerts SET prev_price = ?, new_price = ?, pct = ?, direction = ? WHERE id = ?').run(w.prev, w.neu, w.pct, w.dir, a.id); out.updated++;
+      }
+    }
+    const ins = db.prepare('INSERT INTO price_alerts (line_id, item_id, vendor_id, store_id, prev_price, new_price, pct, direction, created_at) VALUES (?,?,?,?,?,?,?,?,?)');
+    for (const l of lines) {
+      if (!want.has(l.line_id) || seen.has(l.line_id)) continue;
+      const w = want.get(l.line_id);
+      const s = db.prepare('SELECT vendor_id, store_id FROM slips WHERE id = ?').get(w.slip_id);
+      ins.run(l.line_id, itemId, s.vendor_id, s.store_id, w.prev, w.neu, w.pct, w.dir, createdAt); out.added++;
+    }
+  }
+  return out;
+}
 function clearPriceAlerts(db, slipId) {
   return db.prepare('DELETE FROM price_alerts WHERE line_id IN (SELECT id FROM slip_lines WHERE slip_id = ?)').run(slipId).changes;
 }
 
 module.exports = { CATEGORIES, COST_CATS, cents, fromCents, isMonth, periodOf, lastDay, convMap, factorOf, confirmedLines, withBase,
-  weightedAvg, avgFor, allocateTax, slipCosts, costReport, generatePriceAlerts, clearPriceAlerts, netRatio, taxStatusOf };
+  weightedAvg, avgFor, allocateTax, slipCosts, costReport, generatePriceAlerts, refreshPriceAlerts, clearPriceAlerts, netRatio, taxStatusOf };

@@ -74,7 +74,7 @@ test('含稅單：稅額拆得開 → split 且 net_amount 已扣稅；稅額空
     const a = await reviewSlip(t);
     await confirmSlip(t, acc, a, { tax_included: 1, tax: 20, total: 420 });
     const b = await reviewSlip(t);
-    await confirmSlip(t, acc, b, { tax_included: 1, tax: null, total: 420 });
+    await confirmSlip(t, acc, b, { tax_included: 1, tax: null, total: 420, doc_date: '2026-10-02' });   // 換一天：同廠商同日同總額會被「疑似重複」擋
     const ev = (await t.call('GET', '/svc/price-feed', { headers: sk('C01') })).data.events;
     assert.strictEqual(ev[0].tax_status, 'split'); assert.ok(Math.abs(ev[0].lines[0].net_amount - 400) < 1e-9);
     assert.strictEqual(ev[1].tax_status, 'unknown'); assert.strictEqual(ev[1].lines[0].net_amount, 420);

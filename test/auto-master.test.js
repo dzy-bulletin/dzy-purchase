@@ -37,7 +37,7 @@ test('入帳自動建廠商：同名不重複、全半形空白與大小寫視�
     const b = mkReview(db, { vendorRaw: '新來源　食品行', lines: [L('乙貨', 20)] });   // 全形空白
     const c = mkReview(db, { vendorRaw: ' 新來源食品行 ', lines: [L('丙貨', 30)] });          // 前後空白、無空白
     const d = mkReview(db, { vendorRaw: 'ABC Foods', lines: [L('丁貨', 5)] });
-    const e = mkReview(db, { vendorRaw: 'abc foods', lines: [L('戊貨', 5)] });
+    const e = mkReview(db, { vendorRaw: 'abc foods', lines: [L('戊貨', 6)] });   // 金額與 d 不同：同廠商同日同總額會被「疑似重複」擋（專門測試在 dup-version.test.js）
     for (const id of [a, b, c, d, e]) assert.strictEqual((await t.call('POST', `/slips/${id}/confirm`, { token: acc })).ok, true, id);
     const vs = vendorsOf(db, 'C');
     assert.deepStrictEqual(vs.map((v) => v.name).sort(), ['ABC Foods', '新來源 食品行'].sort());
