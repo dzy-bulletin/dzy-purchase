@@ -2934,6 +2934,128 @@ def final_clickmap():
         print(f'      漏：{k}（{v}）')
 
 
+def dup_stale_flow(P, S, D):
+    """疑似重複入帳提醒＋兩人同時改的版本檢查（2026-12-23，一律跑在最後：新增的貨單不進前面各項的預期值，收尾時全部取消入帳）。
+    直接寫入待核對貨單（不走辨識），其餘都走真畫面與真後端。
+    ① 同廠商、同日期、同總額已有一張已入帳 → 按「入帳」跳「疑似重複入帳」窗：Escape／「回去看」＝沒入帳；「看這張」＝跳去那一張；「不是重複，繼續入帳」＝入帳並留稽核。
+    ② 另一個人先存了這張 → 我再按「儲存」→ 跳「剛被別人改過」窗、畫面換成最新內容、資料庫裡先存的內容沒被蓋掉。"""
+    page = P['acc']
+    acct = brand = None
+    for a in (D['acc_single'], D['acc_multi']):
+        for b in a['brands']:
+            if S.q('SELECT 1 FROM slips WHERE brand_id=? AND vendor_id IS NOT NULL LIMIT 1', b):
+                acct, brand = a, b
+                break
+        if acct:
+            break
+    check('疑似重複流程：找得到有廠商的品牌可用', acct is not None, D['brand_order'])
+    if acct is None:
+        return
+    tk = login(acct['username'], acct['pass1'])[0]['token']
+    base = S.q('SELECT store_id, brand_id, vendor_id FROM slips WHERE brand_id=? AND vendor_id IS NOT NULL ORDER BY id LIMIT 1', brand)[0]
+    it = S.q('SELECT id, base_unit FROM items WHERE brand_id=? AND active=1 AND category IS NOT NULL AND base_unit IS NOT NULL AND base_unit<>\'\' ORDER BY id LIMIT 1', brand)[0]
+    day = '2020-02-02'
+
+    def mk(total):
+        sid = 'S' + day.replace('-', '') + '-' + str(random.randint(1000, 9999)) + chr(random.randint(65, 90))
+        S.x("INSERT INTO slips (id, client_id, store_id, brand_id, vendor_id, status, doc_date, doc_no, tax, total, uploaded_at) VALUES (?,?,?,?,?,'review',?,?,0,?,?)",
+            sid, str(uuid.uuid4()), base['store_id'], brand, base['vendor_id'], day, 'DUP-' + sid[-5:], total, '2020-02-03T00:00:00Z')
+        S.x("INSERT INTO slip_lines (slip_id, seq, raw_name, item_id, qty, unit, unit_price, amount, checked) VALUES (?,1,'疑似重複測試品',?,1,?,?,?,1)",
+            sid, it['id'], it['base_unit'], total, total)
+        return sid
+    a_id, b_id = mk(1357), mk(1357)
+    c, j = api('POST', f'/slips/{a_id}/confirm', tk, body={})
+    check('疑似重複流程：第一張（沒有對手）正常入帳', c == 200 and j.get('ok'), j)
+    c, j = api('POST', f'/slips/{b_id}/confirm', tk, body={})
+    check('疑似重複流程：第二張（API）被擋，錯誤碼 DUPLICATE_SUSPECT 並列出第一張', c == 409 and j.get('error') == 'DUPLICATE_SUSPECT'
+          and [x['id'] for x in j['data']['duplicates']] == [a_id], j)
+    C.DLG['log'].clear()
+    acc_login(P, acct)
+    switch_brand(page, brand)
+    nav(page, 'review.html', 'review')
+    ck(page, '#reload', '重新整理清單')
+    page.wait_for_selector(f'#list .item[data-id="{b_id}"]', timeout=15000)
+    open_slip(page, b_id)
+    status = lambda sid: S.q('SELECT status FROM slips WHERE id=?', sid)[0]['status']
+    lab = '疑似重複入帳'
+    # ① Escape ＝ 回去看
+    ck(page, '#confirmBtn', '入帳（疑似重複）')
+    page.wait_for_selector('#dupBack', timeout=8000)
+    scan(page, '疑似重複入帳提醒窗')
+    t = txt(page, '.ov .box')
+    check(f'{lab}：提醒窗列出已入帳的那一張與條件說明', a_id in t and '同廠商、同日期、同總額' in t and '不是重複，繼續入帳' in t, t[:300])
+    check(f'{lab}：提醒窗預設焦點在「回去看」', page.evaluate("()=>document.activeElement&&document.activeElement.id") == 'dupBack')
+    check(f'{lab}：提醒窗開著時背景鎖住（inert）', page.evaluate("()=>document.getElementById('work').inert") is True)
+    page.keyboard.press('Escape')
+    page.wait_for_function("()=>!document.getElementById('dupBack')")
+    page.wait_for_timeout(300)
+    eq(f'{lab}：Escape＝沒有入帳', status(b_id), 'review')
+    check(f'{lab}：Escape 後背景解鎖', page.evaluate("()=>document.getElementById('work').inert") is False)
+    # ② 回去看
+    ck(page, '#confirmBtn', '入帳（疑似重複，再按）')
+    page.wait_for_selector('#dupBack', timeout=8000)
+    ck(page, '#dupBack', '疑似重複：回去看')
+    page.wait_for_function("()=>!document.getElementById('dupBack')")
+    page.wait_for_timeout(300)
+    eq(f'{lab}：按「回去看」＝沒有入帳', status(b_id), 'review')
+    # ③ 看這張：跳去那一張已入帳的單
+    ck(page, '#confirmBtn', '入帳（疑似重複，去看對手）')
+    page.wait_for_selector('#dupView0', timeout=8000)
+    ck(page, '#dupView0', '疑似重複：看這張')
+    page.wait_for_function("(id)=>{const h=document.querySelector('#work h2');return h&&h.textContent===id}", arg=a_id, timeout=15000)
+    check(f'{lab}：「看這張」開到已入帳的那一張（有「取消入帳」鈕）', page.query_selector('#unconfirmBtn') is not None)
+    eq(f'{lab}：看對手時第二張仍沒入帳', status(b_id), 'review')
+    # ④ 不是重複，繼續入帳
+    page.wait_for_selector(f'#list .item[data-id="{b_id}"]', timeout=15000)
+    open_slip(page, b_id)
+    ck(page, '#confirmBtn', '入帳（疑似重複，確認不是重複）')
+    page.wait_for_selector('#dupGo', timeout=8000)
+    ck(page, '#dupGo', '疑似重複：不是重複，繼續入帳')
+    page.wait_for_function("(id)=>document.querySelector('#work')&&document.querySelector('#work').innerText.indexOf(id+' 已入帳')>=0", arg=b_id, timeout=15000)
+    eq(f'{lab}：確認不是重複後入帳成功', status(b_id), 'confirmed')
+    au = S.q("SELECT who, after FROM audit WHERE action='dup_ack' AND slip_id=?", b_id)
+    check(f'{lab}：稽核紀錄留了「不是重複」的確認（誰、看過哪一張）', len(au) == 1 and au[0]['who'] and json.loads(au[0]['after']).get('not_duplicate_of') == [a_id], au)
+    # ⑤ 兩人同時改：另一個人先存、我再存
+    c_id = mk(2468)
+    ck(page, '#reload', '重新整理清單')
+    page.wait_for_selector(f'#list .item[data-id="{c_id}"]', timeout=15000)
+    open_slip(page, c_id)
+    other_total = 2999
+    c, j = api('PUT', f'/slips/{c_id}', tk, body={'total': other_total})
+    check('版本檢查：另一個人先存（API，不帶版本）成功', c == 200 and j.get('ok'), j)
+    for _ in range(4):
+        page.fill('#f_total', '1111')
+        page.dispatch_event('#f_total', 'input')
+        page.wait_for_timeout(300)
+        if page.evaluate("()=>cur.total") == 1111:
+            break
+    C.DLG['log'].clear()
+    ck(page, '#saveBtn', '儲存（版本已過期）')
+    try:
+        page.wait_for_function("()=>window.cur&&cur.total===2999", timeout=15000)
+    except Exception:
+        pass                                                      # 沒換成最新內容 → 下面的檢查會報
+    dl = [m for t_, m in C.DLG['log'] if t_ == 'alert']
+    check('版本檢查：跳出「剛被別人改過，請重新整理」窗', len(dl) >= 1 and '剛被別人改過' in dl[-1] and '重新整理' in dl[-1], C.DLG['log'])
+    eq('版本檢查：資料庫裡先存的內容沒被蓋掉', S.q('SELECT total FROM slips WHERE id=?', c_id)[0]['total'], float(other_total))
+    check('版本檢查：畫面換成最新內容', page.evaluate("()=>cur&&cur.total") == other_total, page.evaluate("()=>cur&&cur.total"))
+    # 重新整理後再改、再存 → 成功
+    for _ in range(4):
+        page.fill('#f_total', '3111')
+        page.dispatch_event('#f_total', 'input')
+        page.wait_for_timeout(300)
+        if page.evaluate("()=>cur.total") == 3111:
+            break
+    C.DLG['log'].clear()
+    ck(page, '#saveBtn', '儲存（重新整理後）')
+    page.wait_for_timeout(1200)
+    eq('版本檢查：重新整理後再存成功', S.q('SELECT total FROM slips WHERE id=?', c_id)[0]['total'], 3111.0)
+    # 收尾：把兩張已入帳的取消入帳（不留在已入帳清單）
+    for sid in (a_id, b_id):
+        api('POST', f'/slips/{sid}/unconfirm', tk, body={'reason': 'e2e 收尾'})
+    ui_logout(page, '疑似重複流程')
+
+
 def main():
     seed = int(os.environ.get('E2E_SEED', random.randrange(1, 10 ** 9)))
     rng = random.Random(seed)
@@ -3024,6 +3146,8 @@ def main():
             print('── 損益推送／備份／健康檢查 ──', flush=True)
             verify_pnl(S, D, M)
             run_backup(S, D, M)
+            print('── 疑似重複入帳提醒、兩人同時改的版本檢查 ──', flush=True)
+            dup_stale_flow(P, S, D)
             check('過程中沒有 JavaScript 錯誤', not errors, '；'.join(errors[:3]))
             browser.close()
         code = 0

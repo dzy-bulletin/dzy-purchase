@@ -417,15 +417,17 @@ test('價格變動：漲、跌、相同、第一次進貨；取消入帳撤銷�
     assert.strictEqual(a.length, 2);
     const down = a.find((x) => x.slip_id === s4);
     assert.deepStrictEqual([down.direction, down.prev_price, down.new_price, down.pct], ['down', 34, 30, -11.8]);
-    // 取消入帳 s2 → 它的提醒撤銷；s4 的不動
+    // 取消入帳 s2 → 它的提醒撤銷；s3 的比較基準變成 s1（30→34）所以多出一筆（2026-12-23 起會重算）；s4 的不動
     const un = await t.call('POST', `/slips/${s2}/unconfirm`, { token: k.acc, body: { reason: '單價抄錯' } });
     assert.strictEqual(un.ok, true);
-    a = await alerts(); assert.deepStrictEqual(a.map((x) => x.slip_id), [s4]);
-    // 重新入帳 s2：只會有一筆新的（不重複）；s3 沒有、s4 還是一筆
+    a = await alerts(); assert.deepStrictEqual(a.map((x) => x.slip_id).sort(), [s3, s4].sort());
+    assert.deepStrictEqual([a.find((x) => x.slip_id === s3).prev_price, a.find((x) => x.slip_id === s3).new_price], [30, 34]);
+    // 重新入帳 s2：s2 一筆新的（不重複）、s3 的又撤掉（基準回到 s2 的 34）、s4 還是一筆
     const again = await t.call('POST', `/slips/${s2}/confirm`, { token: k.acc, body: {} });
     assert.strictEqual(again.ok, true);
     a = await alerts(); assert.strictEqual(a.length, 2);
     assert.strictEqual(a.filter((x) => x.slip_id === s2).length, 1);
+    assert.strictEqual(a.filter((x) => x.slip_id === s3).length, 0);
     void s1; void s3;
     // 不跨品牌：M 會計看不到；M 品牌同名品項的第一次進貨不跟 C 比
     assert.strictEqual((await t.call('GET', '/alerts', { token: k.accM })).data.length, 0);

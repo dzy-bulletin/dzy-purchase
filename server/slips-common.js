@@ -16,18 +16,23 @@ function photoFile(cfg, dbPath) { return path.join(cfg.DATA_DIR, dbPath.replace(
 function matchVendor(db, brandId, name) {
   name = String(name || '').trim();
   if (!name) return null;
-  const rows = db.prepare('SELECT id, name, aliases FROM vendors WHERE brand_id = ? AND active = 1').all(brandId);
+  const rows = db.prepare('SELECT id, name, aliases FROM vendors WHERE brand_id = ? AND active = 1 ORDER BY id').all(brandId);
   const norm = nameKey;
   const n = norm(name);
   for (const v of rows) {
     let al = []; try { al = JSON.parse(v.aliases || '[]'); } catch (e) { /* ignore */ }
     if ([v.name].concat(al).some((x) => x && norm(x) === n)) return v.id;
   }
-  for (const v of rows) {               // 退而求其次：包含關係（至少 3 個字）
+  // 退而求其次：包含關係（至少 3 個字）。可能同時有好幾家（總店／分店、XX行／XX行冷凍部）：
+  // 取「相符的字最長」的那家（＝兩個名字裡較短的那個的長度）；一樣長就取名字長度跟輸入最接近的，再一樣取先建的（id 小）。不再是誰先建就歸誰
+  let best = null;
+  for (const v of rows) {
     const vn = norm(v.name);
-    if (vn.length >= 3 && n.length >= 3 && (n.includes(vn) || vn.includes(n))) return v.id;
+    if (!(vn.length >= 3 && n.length >= 3 && (n.includes(vn) || vn.includes(n)))) continue;
+    const overlap = Math.min(vn.length, n.length), gap = Math.abs(vn.length - n.length);
+    if (!best || overlap > best.overlap || (overlap === best.overlap && gap < best.gap)) best = { id: v.id, overlap, gap };
   }
-  return null;
+  return best ? best.id : null;
 }
 
 // useAlias＝辨識當下才用廠商記憶自動帶品名；之後會計核對（recheck）只認明確的 item_id，清掉就是清掉

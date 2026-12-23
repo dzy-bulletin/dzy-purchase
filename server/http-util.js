@@ -1,9 +1,9 @@
 'use strict';
 // HTTP 小工具：錯誤、JSON 回應、請求體讀取、multipart 解析（只用 Node 內建）
-const STATUS = { AUTH: 401, LOCKED: 403, FORBIDDEN: 403, PASSWORD_CHANGE_REQUIRED: 403, NOT_FOUND: 404, BAD_INPUT: 400, CONFLICT: 409, RED_FLAGS: 409, INTERNAL: 500, UPSTREAM: 503, TOO_MANY: 429 };
+const STATUS = { AUTH: 401, LOCKED: 403, FORBIDDEN: 403, PASSWORD_CHANGE_REQUIRED: 403, NOT_FOUND: 404, BAD_INPUT: 400, CONFLICT: 409, RED_FLAGS: 409, DUPLICATE_SUSPECT: 409, STALE_VERSION: 409, INTERNAL: 500, UPSTREAM: 503, TOO_MANY: 429 };
 
 class ApiError extends Error {
-  constructor(code, message) { super(message); this.code = code; this.status = STATUS[code] || 500; }
+  constructor(code, message, data) { super(message); this.code = code; this.status = STATUS[code] || 500; if (data !== undefined) this.data = data; }   // data＝要一起回給前端的補充資料（例如疑似重複的那幾張）
 }
 
 function sendJson(res, status, obj, headers) {

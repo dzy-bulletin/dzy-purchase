@@ -645,7 +645,8 @@ class Model:
         self.alias = {}                           # (brand, vendor, raw) -> item name
         self.slips = {}                           # sid -> state
         self.seq = 0
-        self.alerts = []                          # dict(sid, seq, line_i, ...)
+        self.alerts = []                          # dict(sid, i, ins, ...)；ins＝新增順序（跟伺服器依建立時間、id 由新到舊排的順序一致）
+        self.ins = 0
         self.pnlmap = {}                          # (brand, vendor, cat) -> acc
         self.stores = {s['code']: s for s in D['stores']}
         self.stores_by_name = {s['name']: s for s in D['stores']}
@@ -725,41 +726,66 @@ class Model:
                 rn = norm_text(ln['raw'], 200)
                 if ln['item'] and rn:
                     self.alias[(b, st['vendor'], rn)] = ln['item']
-        self.gen_alerts(sid)
+        self.refresh_alerts(b, [ln['item'] for ln in st['lines']])
 
     def key(self, st, i):
         return (st['doc_date'], st['seq'], st['sid'], i)
 
-    def gen_alerts(self, sid):
-        st = self.slips[sid]
-        b = st['brand']
-        for i, ln in enumerate(st['lines']):
-            c = self.line_calc(st, ln)
-            if not c['ok']:
-                continue
-            prevs = []
+    def refresh_alerts(self, brand, items):
+        """價格提醒（2026-12-23 起跟伺服器 refreshPriceAlerts 同一套）：入帳／取消入帳後，把受影響品項的全部已入帳列照順序重新比一遍——
+        每一列跟「排在前面、不同張」的最近一列比；沒變的保留、數字變了原地更新（順序不動）、不該有的刪、新出現的才新增（排在清單最前面）。"""
+        seen_items = []
+        for it in items:
+            if it and it not in seen_items:
+                seen_items.append(it)
+        for item in seen_items:
+            lines = []
             for sid2, st2 in self.slips.items():
-                if st2['status'] != 'confirmed' or st2['brand'] != b or sid2 == sid:
+                if st2['status'] != 'confirmed' or st2['brand'] != brand:
                     continue
                 for j, l2 in enumerate(st2['lines']):
-                    if l2['item'] != ln['item']:
+                    if l2['item'] != item:
                         continue
                     c2 = self.line_calc(st2, l2)
-                    if c2['ok'] and self.key(st2, j) < self.key(st, i):
-                        prevs.append((self.key(st2, j), c2['cost']))
-            if not prevs:
-                continue
-            prev = max(prevs)[1]
-            if not prev > 0 or abs(cents(c['cost']) - cents(prev)) < 1:
-                continue
-            pct = jsround(((c['cost'] - prev) / prev) * 1000) / 10
-            self.alerts.append({'sid': sid, 'seq': st['seq'], 'i': i, 'item': ln['item'], 'vendor': st['vendor'] or st['vendor_raw'], 'store': st['store_name'],
-                                'prev': prev, 'new': c['cost'], 'pct': pct, 'dir': 'up' if c['cost'] > prev else 'down', 'doc_date': st['doc_date']})
+                    if c2['ok']:
+                        lines.append((self.key(st2, j), sid2, st2, j, l2, c2))
+            lines.sort(key=lambda x: x[0])
+            want = {}
+            for idx, (k, sid, st, i, ln, c) in enumerate(lines):
+                prev = None
+                for q in range(idx - 1, -1, -1):
+                    if lines[q][1] != sid:
+                        prev = lines[q][5]['cost']
+                        break
+                if prev is None or not prev > 0 or abs(cents(c['cost']) - cents(prev)) < 1:
+                    continue
+                pct = jsround(((c['cost'] - prev) / prev) * 1000) / 10
+                want[(sid, i)] = {'sid': sid, 'i': i, 'item': ln['item'], 'vendor': st['vendor'] or st['vendor_raw'], 'store': st['store_name'],
+                                  'prev': prev, 'new': c['cost'], 'pct': pct, 'dir': 'up' if c['cost'] > prev else 'down', 'doc_date': st['doc_date']}
+            kept = []
+            have = set()
+            for a in self.alerts:
+                if a['item'] != item or self.slips[a['sid']]['brand'] != brand:
+                    kept.append(a)
+                    continue
+                w = want.get((a['sid'], a['i']))
+                if w is None:
+                    continue
+                a.update({k: w[k] for k in ('prev', 'new', 'pct', 'dir')})
+                have.add((a['sid'], a['i']))
+                kept.append(a)
+            self.alerts = kept
+            for key in sorted(want, key=lambda kk: self.key(self.slips[kk[0]], kk[1])):
+                if key in have:
+                    continue
+                self.ins += 1
+                self.alerts.append(dict(want[key], ins=self.ins))
 
     def unconfirm(self, sid):
         st = self.slips[sid]
         st['status'] = 'review'
         self.alerts = [a for a in self.alerts if a['sid'] != sid]
+        self.refresh_alerts(st['brand'], [ln['item'] for ln in st['lines']])
 
     def confirmed(self, brand=None):
         return [(sid, st) for sid, st in self.slips.items() if st['status'] == 'confirmed' and (brand is None or st['brand'] == brand)]
@@ -860,7 +886,7 @@ class Model:
     def alerts_for(self, brand, month):
         frm, to = month_range(month)
         al = [a for a in self.alerts if self.slips[a['sid']]['brand'] == brand and frm <= a['doc_date'] <= to]
-        al.sort(key=lambda a: (a['seq'], a['i']), reverse=True)
+        al.sort(key=lambda a: a['ins'], reverse=True)
         return al
 
     # 損益推送

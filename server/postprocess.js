@@ -10,12 +10,19 @@ const { normText } = require('./slips-common');   // 前後端共用同一份總
 const sortFlags = (set) => FLAG_ORDER.filter((f) => set.has(f));
 const hasRed = (flags) => flags.some((f) => RED.has(f));
 
-function parseNum(x) {
+// 嚴格解析（2026-12-23）：整串必須是「數字」，前面可有 $／NT$、後面可有「元」（辨識結果另可黏單位字，例如 1000kg、2包）；
+// 1e3、12abc、約100、1.2.3 這類一律回 null（辨識結果＝該欄讀不出，請人工填；人工輸入＝報錯）。
+// opts.strict＝true（人工輸入）：不收黏在後面的單位字。辨識結果預設寬鬆一點，因為模型常把單位黏在數量後面。
+const UNIT_TAIL = /^(?:kg|g|l|ml|pcs|pc|\p{Script=Han}{1,4})$/iu;
+function parseNum(x, opts) {
   if (x === null || x === undefined || typeof x === 'boolean') return null;
   if (typeof x === 'number') return Number.isFinite(x) ? round2(x) : null;
-  const s = String(x).normalize('NFKC').replace(/[,，\s]/g, '');
-  const m = /-?\d+(?:\.\d+)?/.exec(s);
-  return m ? round2(Number(m[0])) : null;
+  const s = String(x).normalize('NFKC').replace(/[,\s]/g, '').replace(/^(?:NT\$|NTD|\$)/i, '');
+  const m = /^(-?\d+(?:\.\d+)?)(.*)$/su.exec(s);
+  if (!m) return null;
+  const tail = m[2];
+  if (tail && tail !== '元' && (opts && opts.strict || !UNIT_TAIL.test(tail))) return null;
+  return round2(Number(m[1]));
 }
 
 const pad = (n) => String(n).padStart(2, '0');

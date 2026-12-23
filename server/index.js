@@ -17,7 +17,7 @@ const { createWorker } = require('./worker');
 const { createPnlPush } = require('./pnl-push');
 const dzyClient = require('./dzy');
 const sso = require('./sso');
-const { photoFile, matchVendor, makeCtx, normText, findVendorByName, findItemByName, okAutoVendorName, okAutoItemName } = require('./slips-common');
+const { photoFile, matchVendor, makeCtx, normText, nameKey, findVendorByName, findItemByName, okAutoVendorName, okAutoItemName } = require('./slips-common');
 
 const PREFIX = '/purchase/api';
 const STATUSES = ['uploaded', 'queued', 'recognizing', 'review', 'confirmed', 'failed', 'returned'];
@@ -54,7 +54,7 @@ function makeApp(cfg, opts) {
   // mode: 'pos'＝必須 > 0（數量／單價／金額／總額；P1 不允許負數與 0，退貨之後再議）、'nonneg'＝稅額可為 0
   const num = (v, field, mode) => {
     if (v === null || v === undefined || v === '') return null;
-    const n = parseNum(v);
+    const n = parseNum(v, { strict: true });
     if (n === null) throw new ApiError('BAD_INPUT', `${field} 不是數字`);
     if (mode === 'nonneg' ? n < 0 : n <= 0) throw new ApiError('BAD_INPUT', `${field} 必須${mode === 'nonneg' ? '大於或等於' : '大於'} 0`);
     return n;
@@ -96,12 +96,40 @@ function makeApp(cfg, opts) {
     const o = summary(s);
     o.date_note = dateNote(s); o.doc_date = s.doc_date; o.subtotal = s.subtotal; o.tax = s.tax; o.tax_included = s.tax_included ? 1 : 0; o.total_handwritten = s.total_handwritten ? 1 : 0;
     o.handwritten_note = s.handwritten_note; o.confirmed_by = s.confirmed_by; o.ai_model = s.ai_model; o.ai_seconds = s.ai_seconds; o.attempts = s.attempts;
+    o.version = versionOf(s);
+    o.dup_candidates = s.status === 'review' ? dupCandidates(s) : [];
     o.photos = db.prepare('SELECT seq FROM slip_photos WHERE slip_id = ? ORDER BY seq').all(s.id).map((p) => ({ seq: p.seq, url: `${PREFIX}/photos/${s.id}/${p.seq}` }));
     o.lines = linesOf(s.id).map((l) => ({ id: l.id, seq: l.seq, raw_name: l.raw_name, item_id: l.item_id, qty: l.qty, unit: l.unit, unit_price: l.unit_price,
       amount: l.amount, flags: l.flags, checked: l.checked ? 1 : 0, edited_by_human: l.edited_by_human ? 1 : 0, last_price: lastPrice(s, l) }));
     return o;
   }
-  const snapshot = (s) => { const d = detail(s); delete d.photos; return d; };
+  const snapshot = (s) => { const d = detail(s); delete d.photos; delete d.version; delete d.dup_candidates; return d; };   // 稽核紀錄不放版本碼與疑似重複清單（都是即時算的）
+
+  // 版本碼（2026-12-23）：會計能改的欄位＋明細列的內容雜湊。PUT 帶回 version，不一致＝這張在你打開之後被別人改過 → STALE_VERSION。
+  // 不另開資料庫欄位（內容沒變就不算衝突；舊版程式讀同一個庫不受影響）。旗標、編輯標記是算出來的，不納入
+  function versionOf(s) {
+    const lines = linesOf(s.id).map((l) => [l.id, l.seq, l.raw_name, l.item_id, l.qty, l.unit, l.unit_price, l.amount, l.checked ? 1 : 0]);
+    const head = [s.vendor_id, s.vendor_name_raw, s.doc_date, s.doc_no, s.subtotal, s.tax, s.total, s.tax_included ? 1 : 0, s.total_handwritten ? 1 : 0, s.handwritten_note];
+    return crypto.createHash('sha1').update(JSON.stringify([head, lines])).digest('hex').slice(0, 16);
+  }
+  function checkVersion(b, s) {
+    if (b.version === undefined || b.version === null) return;                // 沒帶＝不檢查（舊前端、腳本）；畫面一定會帶
+    if (String(b.version) !== versionOf(s)) throw new ApiError('STALE_VERSION', '這張貨單剛被別人改過，請重新整理後再改');
+  }
+
+  // 疑似重複（2026-12-23，主管同意：提醒、不直接擋）：同品牌、同日期、同總額、同廠商的「已入帳」貨單。
+  // 廠商＝同一個 vendor_id，或（任一邊沒對到 vendor_id 時）名稱正規化後相同。跨門市也算（門市欄一起列出，由會計判斷）
+  function dupCandidates(s) {
+    if (s.total == null || !s.doc_date) return [];
+    const vkey = (x) => nameKey(vendorName(x.vendor_id) || x.vendor_name_raw || '');
+    const mine = vkey(s);
+    return db.prepare("SELECT * FROM slips WHERE status = 'confirmed' AND brand_id = ? AND doc_date = ? AND ABS(total - ?) < 0.005 AND id <> ? ORDER BY confirmed_at, id")
+      .all(s.brand_id, s.doc_date, s.total, s.id)
+      .filter((c) => (s.vendor_id && s.vendor_id === c.vendor_id) || (mine && mine === vkey(c)))
+      .map((c) => { const st = db.prepare('SELECT code, name FROM stores WHERE id = ?').get(c.store_id) || {};
+        return { id: c.id, store_code: st.code, store_name: st.name, vendor_name: vendorName(c.vendor_id) || c.vendor_name_raw || null, doc_date: c.doc_date, doc_no: c.doc_no, total: c.total,
+          confirmed_at: c.confirmed_at, same_store: c.store_id === s.store_id, same_doc_no: !!(c.doc_no && s.doc_no && String(c.doc_no).trim() === String(s.doc_no).trim()) }; });
+  }
 
   // 重算檢核並寫回（PUT／confirm 共用）。回傳 {flags, red}
   function recheck(s) {
@@ -252,6 +280,7 @@ function makeApp(cfg, opts) {
     return db.tx(() => {
       const s = accessSlip(p, m[1]);
       if (!['review', 'failed'].includes(s.status)) throw new ApiError('CONFLICT', s.status === 'confirmed' ? '已入帳的貨單要先取消入帳才能修改' : s.status === 'returned' ? '已退回的貨單要先「重新開放」才能修改' : '這張貨單目前不能修改');
+      checkVersion(b, s);                                               // 後存的人：這張在你打開之後被別人改過 → 擋下、請重新整理（不蓋掉先存的）
       const before = snapshot(s);
       const set = {};
       if (b.vendor_id === undefined && b.vendor_name !== undefined) {      // vendor_name → 解析成 vendor_id，對不到存原字串
@@ -362,34 +391,44 @@ function makeApp(cfg, opts) {
     }
   }
 
-  route('POST', /^\/slips\/([^/]+)\/confirm$/, ['accountant', 'admin'], async ({ p, m }) => db.tx(() => {
-    const s = accessSlip(p, m[1]);
-    if (s.status !== 'review') throw new ApiError('CONFLICT', '只有「待核對」的貨單可以入帳');
-    const before = snapshot(s);
-    autoCreateMaster(s, A.whoOf(p));                                     // 入帳才自動補建廠商／品項（同一交易；後面任何檢查失敗整筆回滾）
-    const r = recheck(slipRow(s.id));                                    // 後端重算，不信前端；紅色只是提醒，不擋入帳（Eason 2026-10-07），旗標照存進稽核紀錄
-    const cur = slipRow(s.id);
-    if (!cur.doc_date) throw new ApiError('BAD_INPUT', '缺少進貨日期');
-    if (!r.lines.length) throw new ApiError('BAD_INPUT', '沒有品項明細');
-    if (cur.total == null) throw new ApiError('BAD_INPUT', '缺少總額');
-    const miss = r.lines.findIndex((l) => l.qty == null || l.unit_price == null || l.amount == null);
-    if (miss >= 0) throw new ApiError('BAD_INPUT', `第 ${miss + 1} 列的數量、單價、金額都要填`);
-    if (r.lines.some((l) => !l.checked)) throw new ApiError('CONFLICT', '還有明細列沒打勾');
-    const confirmedAt = isoNow();
-    db.prepare("UPDATE slips SET status='confirmed', confirmed_at=?, confirmed_by=? WHERE id=?").run(confirmedAt, A.whoOf(p), s.id);
-    if (cur.vendor_id) db.prepare('UPDATE vendors SET tax_included = ? WHERE id = ?').run(cur.tax_included ? 1 : 0, cur.vendor_id);   // 廠商記憶：入帳時把這張的旗標寫回廠商
-    // 廠商記憶：有對到統一品名的列，記下「廠商＋原始寫法 → 品名」；再算價格變動提醒（先清掉舊的，避免重複）
-    if (cur.vendor_id) {
-      const up = db.prepare('INSERT OR REPLACE INTO item_aliases (vendor_id, raw_name, item_id) VALUES (?,?,?)');
-      for (const l of r.lines) { const rn = normText(l.raw_name, 200); if (l.item_id && rn) up.run(cur.vendor_id, rn, l.item_id); }
-    }
-    calc.clearPriceAlerts(db, s.id);
-    calc.generatePriceAlerts(db, s.id, isoNow());
-    pnlPush.markDirty(cur.store_id, cur.doc_date, isoNow());          // 損益推送：入帳 → 該店該月重推
-    priceFeed.record(db, s.id, 'confirm', confirmedAt);                // 貨單價格同步：入帳事件（同一交易，入帳失敗就不會有事件）
-    audit(db, A.whoOf(p), 'confirm', s.id, before, snapshot(slipRow(s.id)));
-    return detail(slipRow(s.id));
-  }));
+  route('POST', /^\/slips\/([^/]+)\/confirm$/, ['accountant', 'admin'], async ({ req, p, m }) => {
+    const b = parseJson(await readBody(req, 64 * 1024));
+    return db.tx(() => {
+      const s = accessSlip(p, m[1]);
+      if (s.status !== 'review') throw new ApiError('CONFLICT', '只有「待核對」的貨單可以入帳');
+      checkVersion(b, s);
+      const before = snapshot(s);
+      autoCreateMaster(s, A.whoOf(p));                                     // 入帳才自動補建廠商／品項（同一交易；後面任何檢查失敗整筆回滾）
+      const r = recheck(slipRow(s.id));                                    // 後端重算，不信前端；紅色只是提醒，不擋入帳（Eason 2026-10-07），旗標照存進稽核紀錄
+      const cur = slipRow(s.id);
+      if (!cur.doc_date) throw new ApiError('BAD_INPUT', '缺少進貨日期');
+      if (!r.lines.length) throw new ApiError('BAD_INPUT', '沒有品項明細');
+      if (cur.total == null) throw new ApiError('BAD_INPUT', '缺少總額');
+      const miss = r.lines.findIndex((l) => l.qty == null || l.unit_price == null || l.amount == null);
+      if (miss >= 0) throw new ApiError('BAD_INPUT', `第 ${miss + 1} 列的數量、單價、金額都要填`);
+      if (r.lines.some((l) => !l.checked)) throw new ApiError('CONFLICT', '還有明細列沒打勾');
+      // 疑似重複：有同廠商、同日期、同總額的已入帳貨單 → 要會計明確確認「不是重複」（not_duplicate_of 列出看過的單號）才放行，並記一筆稽核。上面的自動建檔會跟著這個錯誤一起回滾
+      const dups = dupCandidates(cur);
+      if (dups.length) {
+        const ack = new Set(Array.isArray(b.not_duplicate_of) ? b.not_duplicate_of.map(String) : []);
+        if (dups.some((d) => !ack.has(d.id))) throw new ApiError('DUPLICATE_SUSPECT', `疑似重複：已入帳的 ${dups.map((d) => d.id).join('、')} 與這張同廠商、同日期、同總額。請先確認不是重複再入帳`, { duplicates: dups });
+        audit(db, A.whoOf(p), 'dup_ack', s.id, null, { not_duplicate_of: dups.map((d) => d.id), vendor_id: cur.vendor_id, doc_date: cur.doc_date, total: cur.total, doc_no: cur.doc_no });
+      }
+      const confirmedAt = isoNow();
+      db.prepare("UPDATE slips SET status='confirmed', confirmed_at=?, confirmed_by=? WHERE id=?").run(confirmedAt, A.whoOf(p), s.id);
+      if (cur.vendor_id) db.prepare('UPDATE vendors SET tax_included = ? WHERE id = ?').run(cur.tax_included ? 1 : 0, cur.vendor_id);   // 廠商記憶：入帳時把這張的旗標寫回廠商
+      // 廠商記憶：有對到統一品名的列，記下「廠商＋原始寫法 → 品名」；再算價格變動提醒（先清掉舊的，避免重複）
+      if (cur.vendor_id) {
+        const up = db.prepare('INSERT OR REPLACE INTO item_aliases (vendor_id, raw_name, item_id) VALUES (?,?,?)');
+        for (const l of r.lines) { const rn = normText(l.raw_name, 200); if (l.item_id && rn) up.run(cur.vendor_id, rn, l.item_id); }
+      }
+      calc.refreshPriceAlerts(db, cur.brand_id, r.lines.map((l) => l.item_id), isoNow());   // 價格提醒：這張的品項整批重算（補較早日期的單時，後面幾張的基準也會變）
+      pnlPush.markDirty(cur.store_id, cur.doc_date, isoNow());          // 損益推送：入帳 → 該店該月重推
+      priceFeed.record(db, s.id, 'confirm', confirmedAt);                // 貨單價格同步：入帳事件（同一交易，入帳失敗就不會有事件）
+      audit(db, A.whoOf(p), 'confirm', s.id, before, snapshot(slipRow(s.id)));
+      return detail(slipRow(s.id));
+    });
+  });
 
   route('POST', /^\/slips\/([^/]+)\/unconfirm$/, ['accountant', 'admin'], async ({ req, p, m }) => {
     const b = parseJson(await readBody(req, 64 * 1024));
@@ -399,9 +438,10 @@ function makeApp(cfg, opts) {
       if (s.status !== 'confirmed') throw new ApiError('CONFLICT', '只有已入帳的貨單可以取消入帳');
       if (!reason) throw new ApiError('BAD_INPUT', '取消入帳必須寫原因');
       const before = snapshot(s);
-      calc.clearPriceAlerts(db, s.id);                                   // 取消入帳 → 撤銷這張產生的價格提醒
       pnlPush.markDirty(s.store_id, s.doc_date, isoNow());               // 損益推送：取消入帳 → 該店該月重推（該科目可能變 0）
       db.prepare("UPDATE slips SET status='review', confirmed_at=NULL, confirmed_by=NULL WHERE id=?").run(s.id);
+      calc.clearPriceAlerts(db, s.id);                                   // 取消入帳 → 撤銷這張產生的價格提醒，並重算同品項其他張（它們的比較基準可能就是這一張）
+      calc.refreshPriceAlerts(db, s.brand_id, linesOf(s.id).map((l) => l.item_id), isoNow());
       priceFeed.record(db, s.id, 'unconfirm', isoNow());                // 貨單價格同步：取消入帳事件
       audit(db, A.whoOf(p), 'unconfirm', s.id, before, Object.assign(snapshot(slipRow(s.id)), { reason }));
       return detail(slipRow(s.id));
@@ -516,7 +556,7 @@ function makeApp(cfg, opts) {
       }
       throw new ApiError('NOT_FOUND', matched ? '不支援這個方法' : '找不到這個路徑');
     } catch (e) {
-      if (e instanceof ApiError) return sendJson(res, e.status, { ok: false, error: e.code, message: e.message }, cors);
+      if (e instanceof ApiError) return sendJson(res, e.status, Object.assign({ ok: false, error: e.code, message: e.message }, e.data !== undefined ? { data: e.data } : {}), cors);
       jobLog(db, 'http', false, `${req.method} ${req.url} ${e && e.stack || e}`);
       return sendJson(res, 500, { ok: false, error: 'INTERNAL', message: '伺服器發生錯誤' }, cors);
     }

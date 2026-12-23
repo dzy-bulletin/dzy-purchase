@@ -851,6 +851,11 @@ var STATUS_NAME = { uploaded: '已送出', queued: '排隊辨識中', recognizin
    狀態沒變 → 照舊在按鈕旁顯示原因。（2026-10-07：會計按「退回」被擋只出現小字，誤以為已退回） */
 async function actFail(e) {
   var id = cur && cur.id, was = cur && cur.status, d = null;
+  /* 兩個人（或兩個分頁）同時改同一張：後存的被擋，改成載入最新內容（2026-12-23）；你這次的修改沒有存 */
+  if (e && e.code === 'STALE_VERSION') {
+    alert('這張貨單剛被別人改過，請重新整理。\n\n你這次的修改沒有存。按確定後會載入最新內容，請重新核對再存。');
+    dirty = false; if (id) await openSlip(id, true); return;
+  }
   if (id) { try { d = await API.call('/slips/' + encodeURIComponent(id)); } catch (x) {} }
   if (d && d.status !== was) {
     alert('這個動作沒有成功：' + e.message + '\n\n這張貨單剛剛已經變成「' + (STATUS_NAME[d.status] || d.status) + '」（可能有其他人或另一個分頁處理過），畫面會更新成最新狀態。');
@@ -872,7 +877,7 @@ function buildActions() {
 }
 function say(t, cls) { var m = $('actMsg'); if (m) m.innerHTML = '<div class="msg ' + cls + '">' + esc(t) + '</div>'; }
 function payload() {
-  return { vendor_name: cur.vendor_name, doc_date: cur.doc_date, doc_no: cur.doc_no, total: cur.total, subtotal: cur.subtotal, tax: cur.tax, tax_included: cur.tax_included ? 1 : 0, handwritten_note: cur.handwritten_note || '',
+  return { version: cur.version, vendor_name: cur.vendor_name, doc_date: cur.doc_date, doc_no: cur.doc_no, total: cur.total, subtotal: cur.subtotal, tax: cur.tax, tax_included: cur.tax_included ? 1 : 0, handwritten_note: cur.handwritten_note || '',
     lines: cur.lines.map(function (l, i) { return { id: l.id, seq: i + 1, raw_name: l.raw_name, item_id: l.item_id || null, qty: l.qty, unit: l.unit, unit_price: l.unit_price, amount: l.amount, checked: l.checked ? 1 : 0 }; }) };
 }
 async function save() {
@@ -935,6 +940,29 @@ function askUnselected(un, warns, mode) {
     $('unselGo').onclick = function () { done(true); };
   });
 }
+/* 疑似重複入帳提醒（2026-12-23）：已入帳的單裡有同廠商、同日期、同總額的。回傳 'go'（不是重複，繼續入帳）、'back'（回去看）、{view: 單號}（先去看那一張）。
+   提醒窗開著時背景鎖住（呼叫端已 lockEdit）；回去看／去看別張＝解鎖；繼續入帳＝鎖維持到動作結束 */
+function askDup(dups) {
+  return new Promise(function (resolve) {
+    lockEdit();
+    var rows = dups.map(function (d, i) {
+      return '<li><b>' + esc(d.id) + '</b>　' + esc(d.store_name || d.store_code || '') + (d.same_store ? '' : '（不同門市）') + '　' + esc(d.vendor_name || '') + '　' + esc(d.doc_date || '') + '　$' + fmt(d.total) +
+        (d.doc_no ? '　單號 ' + esc(d.doc_no) + (d.same_doc_no ? '（跟這張相同）' : '') : '') + '　入帳 ' + esc(twTime(d.confirmed_at)) +
+        '　<button id="dupView' + i + '" type="button" class="sm" data-dupview="' + esc(d.id) + '">看這張</button></li>';
+    }).join('');
+    $('ovHost').innerHTML = '<div class="ov" role="dialog" aria-modal="true" aria-label="疑似重複入帳"><div class="box unsel"><h2 style="flex:none">疑似重複入帳</h2>' +
+      '<div class="ubody"><p style="line-height:1.6">已入帳的貨單裡，有 ' + dups.length + ' 張跟這張<b>同廠商、同日期、同總額</b>：</p><ul id="dupList" style="line-height:1.9;padding-left:1.2rem;margin:.4rem 0">' + rows + '</ul>' +
+      '<p style="line-height:1.6">如果是同一張貨單拍了兩次，請不要入帳；確定是兩張不同的貨單，才按「不是重複，繼續入帳」。這個確認會留下紀錄。</p></div>' +
+      '<div class="row" style="margin-top:1rem"><button id="dupBack" type="button" class="primary">回去看</button><button id="dupGo" type="button">不是重複，繼續入帳</button></div></div></div>';
+    $('dupBack').focus();
+    function done(v) { document.removeEventListener('keydown', onEsc); $('ovHost').innerHTML = ''; if (v !== 'go') { actLocked = false; applyLock(); } resolve(v); }
+    function onEsc(e) { if (e.key === 'Escape') { e.preventDefault(); done('back'); } }
+    document.addEventListener('keydown', onEsc);
+    $('dupBack').onclick = function () { done('back'); };
+    $('dupGo').onclick = function () { done('go'); };
+    Array.prototype.forEach.call($('dupList').querySelectorAll('[data-dupview]'), function (b) { b.onclick = function () { done({ view: b.dataset.dupview }); }; });
+  });
+}
 /* 回去選：把「所有」未選定列打過的字放回框，捲到第一列、游標進去（會順便列出符合的品項）。
    l._rest：告訴還沒跑完的 150ms 還原計時器「這格剛被放回字，別洗掉」 */
 function focusUnselected(un) {
@@ -981,6 +1009,14 @@ async function doConfirm() {
     if (!(await save())) return;
     if (!same()) return stop();
     update();
+    /* 疑似重複：儲存後的詳情帶 dup_candidates（同廠商、同日期、同總額的已入帳單）。先問這個，會計確認「不是重複」才往下；後端入帳時會再查一次 */
+    var ackDup = [];
+    if (cur.dup_candidates && cur.dup_candidates.length) {
+      var dr = await askDup(cur.dup_candidates);
+      if (!same()) return stop();
+      if (dr !== 'go') { if (dr && dr.view) await openSlip(dr.view, true); return; }
+      ackDup = cur.dup_candidates.map(function (x) { return x.id; });
+    }
     if (!redAsked && cur._warn && cur._warn.length && !confirm('還有 ' + cur._warn.length + ' 項紅色提醒沒對上：\n\n' + cur._warn.join('\n') + '\n\n成本與損益以各列金額為準。已對照照片確認，仍要入帳嗎？')) return;
     var pv = await autoCreatePreview(s0);
     if (!same()) return stop();
@@ -991,10 +1027,24 @@ async function doConfirm() {
       if (!confirm('將自動建立：' + parts.join('；') + '\n\n確定入帳？')) return;
     }
     if (!same()) return stop();
-    try { await API.call('/slips/' + encodeURIComponent(sid) + '/confirm', { method: 'POST', body: {} });
-      if (same()) { dirty = false; cur = null; workMsg(sid + ' 已入帳', 'ok'); }
-      loadList(); }
-    catch (e) { if (same()) await actFail(e); }
+    var ver = cur.version;
+    for (var tryN = 0; tryN < 2; tryN++) {
+      try { await API.call('/slips/' + encodeURIComponent(sid) + '/confirm', { method: 'POST', body: { version: ver, not_duplicate_of: ackDup } });
+        if (same()) { dirty = false; cur = null; workMsg(sid + ' 已入帳', 'ok'); }
+        loadList(); return; }
+      catch (e) {
+        if (!same()) return;
+        /* 儲存之後才冒出新的疑似重複（別人剛好入帳了一張同樣的）：再問一次，確認了就帶著單號重送 */
+        if (e && e.code === 'DUPLICATE_SUSPECT' && e.data && e.data.data && e.data.data.duplicates && tryN === 0) {
+          var dr2 = await askDup(e.data.data.duplicates);
+          if (!same()) return stop();
+          if (dr2 !== 'go') { if (dr2 && dr2.view) await openSlip(dr2.view, true); return; }
+          ackDup = e.data.data.duplicates.map(function (x) { return x.id; });
+          continue;
+        }
+        await actFail(e); return;
+      }
+    }
   } finally { leave(); }
 }
 async function doReturn() {
