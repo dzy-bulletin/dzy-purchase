@@ -12,7 +12,7 @@ const STORE_CODE = /^[A-Z0-9]{2,10}$/;            // P4：門市代號＝實際�
 const MIN_PW = 6;
 
 module.exports = function register(ctx) {
-  const { route, db, A, readBody, parseJson } = ctx;
+  const { route, db, A, readBody, parseJson, dzy } = ctx;
   const body = async (req) => parseJson(await readBody(req, 256 * 1024));
   const who = (p) => A.whoOf(p);
 
@@ -131,6 +131,18 @@ module.exports = function register(ctx) {
     if (dup) throw new ApiError('BAD_INPUT', `管理系統同仁編號 ${t} 已經綁在帳號「${dup.username}」（${dup.name}），同一個編號只能綁一個帳號`);
     return t;
   }
+  // 新綁定或改綁同仁編號時，當場向管理系統確認是在職帳號：綁錯號的正常帳號，下次登入會被當成管理系統停用。
+  // 在職但沒有貨單核對權限可以綁。沒改綁定、清空綁定不查；管理系統功能沒開（.env 沒設）沒得查，照舊只驗格式。
+  async function confirmBinding(v, cur) {
+    if (v === undefined || !dzy.enabled()) return;
+    const sub = dzySub(v, cur.id);
+    if (!sub || sub === (cur.dzy_sub || null)) return;
+    const r = await dzy.who(sub);
+    if (r.kind === 'ok' || r.kind === 'denied') return;
+    if (r.kind === 'inactive') throw new ApiError('BAD_INPUT', `管理系統查不到 ${sub} 的在職帳號（編號打錯、已停用或離職、或還沒有登入帳號），這次沒有存檔`);
+    if (r.kind === 'rejected') console.error('綁定同仁編號時管理系統回覆異常：' + String(r.error));
+    throw new ApiError('UPSTREAM', '暫時沒辦法向管理系統確認這個同仁編號，這次沒有存檔，請稍後再試');
+  }
   const isStoreCode = (u) => !!db.prepare('SELECT 1 FROM stores WHERE code = ?').get(String(u).toUpperCase());
   const USERNAME = /^[A-Za-z0-9._-]{3,40}$/;
   function userRole(b, cur) {
@@ -162,6 +174,7 @@ module.exports = function register(ctx) {
   route('GET', /^\/admin\/users$/, ['admin'], async () => db.prepare('SELECT * FROM users ORDER BY username').all().map(userOut));
   route('POST', /^\/admin\/users$/, ['admin'], async ({ req, p }) => {
     const b = await body(req);
+    await confirmBinding(b.dzy_sub, {});
     const username = String(b.username || '').trim();
     if (!USERNAME.test(username)) throw new ApiError('BAD_INPUT', '帳號需 3–40 字元（英數與 . _ -）');
     if (isStoreCode(username)) throw new ApiError('BAD_INPUT', '帳號不可與門市代號相同');
@@ -180,6 +193,8 @@ module.exports = function register(ctx) {
   });
   route('PUT', /^\/admin\/users\/(\d+)$/, ['admin'], async ({ req, p, m }) => {
     const b = await body(req);
+    const cur = db.prepare('SELECT id, dzy_sub FROM users WHERE id = ?').get(Number(m[1]));
+    if (cur) await confirmBinding(b.dzy_sub, cur);       // 要在交易外查（交易是同步的）；找不到帳號留給下面回 NOT_FOUND
     return db.tx(() => {
       const u = db.prepare('SELECT * FROM users WHERE id = ?').get(Number(m[1]));
       if (!u) throw new ApiError('NOT_FOUND', '找不到這個帳號');
@@ -198,6 +213,8 @@ module.exports = function register(ctx) {
       if (p.kind === 'user' && p.id === u.id && (set.active === 0 || (set.role && set.role !== 'admin'))) throw new ApiError('BAD_INPUT', '不能停用或降級自己的帳號');
       if (b.password !== undefined) { set.pass_hash = hashPassword(password(b.password)); set.fail_count = 0; set.locked_until = null; set.must_change_password = (p.kind === 'user' && p.id === u.id) ? 0 : 1; }
       if (b.dzy_sub !== undefined) { const sub = dzySub(b.dzy_sub, u.id); if (sub !== (u.dzy_sub || null)) set.dzy_sub = sub; }
+      // 管理員自己動過啟用狀態或改綁編號：以管理員為準，之後不再由管理系統自動開回（帳號頁每次儲存都會帶 active）
+      if (b.active !== undefined || set.dzy_sub !== undefined) set.disabled_by_sso = 0;
       const cols = Object.keys(set);
       // 角色或品牌清單真的變了（只改預設品牌、姓名不算）：網頁記著舊角色／品牌，這個帳號的 session 全部作廢，
       // 嵌入頁會自動向管理系統重要入場券、密碼登入的要重新登入（不能降級自己，所以改的是自己時只會是沒變；保險起見保留自己這個 session）

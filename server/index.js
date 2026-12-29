@@ -124,6 +124,7 @@ function makeApp(cfg, opts) {
     const b = parseJson(raw);
     const r = A.login(db, b.account, b.password, now(), authOpts());
     const p = r.principal;
+    if (p.kind === 'user') await sso.checkPasswordLogin(db, dzy, p.id);
     return { token: r.token, expires_at: r.expires_at, role: p.role, must_change_password: p.must_change_password, name: p.name, brand: p.brand_id, brand_id: p.brand_id, brands: p.brands, store_id: p.store_id, store: p.kind === 'store' ? { id: p.id, code: p.code, name: p.name } : null };
   });
   // 會計切換目前品牌（P4）：之後所有依品牌過濾的 API 都用這個品牌
@@ -453,7 +454,7 @@ function makeApp(cfg, opts) {
   }
 
   // ---------- P2：管理、基本資料、報表 ----------
-  const rctx = { route, db, A, now, readBody, parseJson, RAW, corsHeaders, cfg, pnlPush, sendJson };
+  const rctx = { route, db, A, now, readBody, parseJson, RAW, corsHeaders, cfg, pnlPush, sendJson, dzy };
   require('./master')(rctx);
   require('./reports')(rctx);
   // ---------- P3：損益對照、健康檢查 ----------

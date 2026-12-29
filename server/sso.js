@@ -49,6 +49,33 @@ function autoUsername(db, sub) {
   return 'dzy-' + crypto.randomBytes(8).toString('hex');
 }
 
+// 管理系統回報這個人已停用：本機帳號一起停用（本機密碼也就登不進）、登入全部作廢，並記下是管理系統停的。
+// 本來就停用的（管理員手動停的）不打記號，之後不會自動開回來。
+function disableBySso(db, sub) {
+  db.tx(() => {
+    const u = db.prepare('SELECT id, active FROM users WHERE dzy_sub = ?').get(sub);
+    if (!u) return;
+    db.prepare('DELETE FROM sessions WHERE who = ?').run(`user:${u.id}`);
+    if (!u.active) return;
+    db.prepare('UPDATE users SET active = 0, disabled_by_sso = 1 WHERE id = ?').run(u.id);
+    audit(db, 'sso', 'sso_user_disable', null, { active: 1 }, { id: u.id, sub, active: 0 });
+  });
+}
+
+// 綁了管理系統同仁編號、又設了本機密碼的帳號：停用當下沒有嵌入頁開著就收不到通知，所以密碼對了之後當場問一次。
+// 只在明確回「已停用」時擋；連不上／回覆異常照舊放行（管理系統掛掉時，管理員的本機備用入口不能跟著掛）。沒綁編號的帳號完全不問。
+async function checkPasswordLogin(db, dzy, userId) {
+  if (!dzy.enabled()) return;
+  const u = db.prepare('SELECT dzy_sub FROM users WHERE id = ?').get(userId);
+  if (!u || !u.dzy_sub) return;
+  if ((await dzy.who(u.dzy_sub)).kind !== 'inactive') return;
+  disableBySso(db, u.dzy_sub);                        // 連同剛剛發的 session 一起刪掉
+  throw new ApiError('AUTH', '帳號或密碼錯誤');       // 與其他停用帳號同一句
+}
+
+// 這個本機帳號能不能從管理系統進來：啟用中，或當初是管理系統停用的（管理系統已回報恢復）
+const mayEnter = (u) => !!(u.active || u.disabled_by_sso);
+
 // 來源 IP：socket remoteAddress；peer 是本機（Tailscale Funnel 進來都是 loopback）才信 X-Forwarded-For 最後一段
 function clientIp(req) {
   const peer = String((req.socket && req.socket.remoteAddress) || '');
@@ -91,11 +118,12 @@ function register(route, { db, dzy, now, readBody, parseJson }) {
     const ticket = await ticketFrom(req);
     const r = await dzy.redeem(ticket);
     if (r.kind === 'inactive' || r.kind === 'denied') { if (r.ident) dropSub(r.ident.sub); }
+    if (r.kind === 'inactive') disableBySso(db, r.ident.sub);          // 只是沒有貨單核對權限（denied）不算停用
     if (r.kind !== 'ok') failFor(r);
     const ident = r.ident;
     const t = now(), iso = t.toISOString();
     let u = db.prepare('SELECT * FROM users WHERE dzy_sub = ?').get(ident.sub);
-    if (u && !u.active) { dropSub(ident.sub); throw new ApiError('FORBIDDEN', MSG_DISABLED); }
+    if (u && !mayEnter(u)) { dropSub(ident.sub); throw new ApiError('FORBIDDEN', MSG_DISABLED); }
     const out = db.tx(() => {
       if (!u) {
         const username = autoUsername(db, ident.sub);
@@ -103,6 +131,10 @@ function register(route, { db, dzy, now, readBody, parseJson }) {
           .run(username, ident.name, SSO_ONLY_HASH, ident.sub).lastInsertRowid);
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
         audit(db, whoOf({ kind: 'user', id }), 'sso_user_create', null, null, { id, username, name: ident.name, sub: ident.sub, role: 'accountant' });
+      } else if (!u.active) {                        // 管理系統停用過、現在恢復了
+        db.prepare('UPDATE users SET active = 1, disabled_by_sso = 0 WHERE id = ?').run(u.id);
+        audit(db, 'sso', 'sso_user_enable', null, { active: 0 }, { id: u.id, sub: ident.sub, active: 1 });
+        u = db.prepare('SELECT * FROM users WHERE id = ?').get(u.id);
       }
       const p = principalOf('user', u, db, null);
       const token = crypto.randomBytes(32).toString('hex');
@@ -123,9 +155,10 @@ function register(route, { db, dzy, now, readBody, parseJson }) {
     if (!dzy.enabled()) throw new ApiError('FORBIDDEN', MSG_OFF);
     const ticket = await ticketFrom(req);
     const r = await dzy.redeem(ticket);
+    if (r.kind === 'inactive') disableBySso(db, r.ident.sub);
     if (r.kind !== 'ok') failFor(r);
     const u = db.prepare('SELECT * FROM users WHERE dzy_sub = ?').get(r.ident.sub);
-    if (u && !u.active) throw new ApiError('FORBIDDEN', MSG_DISABLED);
+    if (u && !mayEnter(u)) throw new ApiError('FORBIDDEN', MSG_DISABLED);       // 首頁提醒只讀，開回帳號等真的進來（/sso）
     if (!u) return { review: 0, failed: 0 };
     const cnt = (st) => (u.role === 'admin'
       ? db.prepare('SELECT COUNT(*) c FROM slips WHERE status = ?').get(st).c
@@ -152,6 +185,7 @@ function makeResolver(db, dzy) {
       return { kind: 'unreachable' };
     } else {
       drop(th);
+      if (r.kind === 'inactive') disableBySso(db, sub);
       if (r.kind === 'rejected') console.error('管理系統重查被拒絕（' + String(r.error) + '），已登出該使用者');
     }
     return r;
@@ -182,4 +216,4 @@ function makeResolver(db, dzy) {
   };
 }
 
-module.exports = { clientIp, RATE_MAX, register, makeResolver, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
+module.exports = { clientIp, RATE_MAX, register, makeResolver, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
