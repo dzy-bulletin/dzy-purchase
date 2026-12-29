@@ -584,6 +584,26 @@ test('純本機帳號（沒綁同仁編號）：密碼登入不問管理系統�
   await c.done();
 });
 
+test('沒有嵌入頁開著就被停用：本機密碼登入當場問管理系統 → 被拒並停用；連不上或只是沒權限照舊放行', async () => {
+  const c = await boundSetup('DZY928');
+  c.fp.person('DZY928', { allowed: false });
+  assert.strictEqual((await c.pwLogin()).status, 200, '只是沒有貨單核對權限');
+  c.off(); c.fp.down = true;
+  assert.strictEqual((await c.pwLogin()).status, 200, '管理系統連不上');
+  c.fp.down = false;
+  const n = c.fp.calls.length;
+  assert.strictEqual((await c.call('POST', '/login', { body: { account: 'acc-x', password: 'wrong-pass' } })).status, 401);
+  assert.strictEqual(c.fp.calls.length, n, '密碼錯不打管理系統');
+  const r = await c.pwLogin();
+  assert.strictEqual(r.status, 401); assert.strictEqual(r.message, '帳號或密碼錯誤'); assert.ok(!r.data);
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  assert.strictEqual(c.sessions(), 0);
+  c.on();
+  assert.strictEqual((await c.sso()).status, 200);
+  assert.strictEqual((await c.pwLogin()).status, 200);
+  await c.done();
+});
+
 test('遷移 v14：沒有 disabled_by_sso 欄位的既有資料庫升級、重開不重跑；原本停用的帳號不會被當成管理系統停的', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v14mig-'));
   const raw = new DatabaseSync(path.join(dir, 'purchase.db'));
