@@ -136,10 +136,10 @@ test('遷移 v13：依入帳先後回填既有已入帳單；重開不重複；e
     ins.run('R', 'cr', sid, 'C', 'review', '2026-10-06', 100, 'u', null);
     db.prepare("INSERT INTO slip_lines (slip_id, seq, raw_name, qty, unit, unit_price, amount) VALUES ('A',1,'某品',1,'包',100,100)").run();
     // 模擬 v12 的舊庫：拿掉 v13 的表、版本退回 12
-    db.exec('DROP TABLE price_feed; DROP TABLE settings; PRAGMA user_version = 12;');
+    db.exec('DROP TABLE price_feed; DROP TABLE settings; ALTER TABLE users DROP COLUMN disabled_by_sso; PRAGMA user_version = 12;');
     db.close();
     db = openDb(dir);
-    assert.strictEqual(db.prepare('PRAGMA user_version').get().user_version, 13);
+    assert.strictEqual(db.prepare('PRAGMA user_version').get().user_version, 14);
     const rows = db.prepare('SELECT slip_id, kind, at FROM price_feed ORDER BY id').all();
     assert.deepStrictEqual(rows.map((r) => r.slip_id), ['A', 'B']);
     assert.strictEqual(rows[0].at, '2026-11-05T01:00:00Z');

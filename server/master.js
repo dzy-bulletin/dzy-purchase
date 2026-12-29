@@ -198,6 +198,8 @@ module.exports = function register(ctx) {
       if (p.kind === 'user' && p.id === u.id && (set.active === 0 || (set.role && set.role !== 'admin'))) throw new ApiError('BAD_INPUT', '不能停用或降級自己的帳號');
       if (b.password !== undefined) { set.pass_hash = hashPassword(password(b.password)); set.fail_count = 0; set.locked_until = null; set.must_change_password = (p.kind === 'user' && p.id === u.id) ? 0 : 1; }
       if (b.dzy_sub !== undefined) { const sub = dzySub(b.dzy_sub, u.id); if (sub !== (u.dzy_sub || null)) set.dzy_sub = sub; }
+      // 管理員自己動過啟用狀態或改綁編號：以管理員為準，之後不再由管理系統自動開回（帳號頁每次儲存都會帶 active）
+      if (b.active !== undefined || set.dzy_sub !== undefined) set.disabled_by_sso = 0;
       const cols = Object.keys(set);
       // 角色或品牌清單真的變了（只改預設品牌、姓名不算）：網頁記著舊角色／品牌，這個帳號的 session 全部作廢，
       // 嵌入頁會自動向管理系統重要入場券、密碼登入的要重新登入（不能降級自己，所以改的是自己時只會是沒變；保險起見保留自己這個 session）

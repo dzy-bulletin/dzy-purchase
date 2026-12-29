@@ -9,6 +9,11 @@ const { startApp, PASS } = require('./helpers');
 const { loadConfig } = require('../server/config');
 const { clientIp } = require('../server/sso');
 const D = require('../server/dzy');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { DatabaseSync } = require('node:sqlite');
+const { openDb, MIGRATIONS, SCHEMA_VERSION } = require('../server/db');
 
 const SVC = 'fake-svc-for-tests';
 const tk = () => crypto.randomBytes(32).toString('hex');
@@ -469,4 +474,128 @@ test('帳號頁改角色或品牌清單 → 該帳號 session（嵌入＋密碼�
   assert.strictEqual((await c.call('PUT', '/admin/users/' + me, { token: c.admin, body: { role: 'accountant', brand_ids: ['X'] } })).status, 400);
   assert.strictEqual((await c.call('GET', '/admin/users', { token: c.admin })).status, 200);
   await c.done();
+});
+
+// ---------- 管理系統停用 → 本機帳號跟著停用 ----------
+// 綁好同仁編號、也有本機密碼的會計 acc-x
+async function boundSetup(sub) {
+  const c = await setup();
+  const id = await c.uid('acc-x');
+  const put = async (body) => { const r = await c.call('PUT', '/admin/users/' + id, { token: c.admin, body }); assert.strictEqual(r.status, 200, JSON.stringify(r)); return r.data; };
+  await put({ dzy_sub: sub });
+  c.fp.person(sub);
+  const sso = () => c.call('POST', '/sso', { body: { ticket: c.fp.ticket(sub) } });
+  const counts = () => c.call('POST', '/sso/counts', { body: { ticket: c.fp.ticket(sub) } });
+  const pwLogin = () => c.call('POST', '/login', { body: { account: 'acc-x', password: PASS.SEED_PASS_ACC_X } });
+  const off = () => { c.fp.idents[sub] = { sub, active: false }; };
+  const on = () => c.fp.person(sub);
+  const row = () => ({ ...c.app.db.prepare('SELECT active, disabled_by_sso FROM users WHERE id = ?').get(id) });
+  const sessions = () => c.app.db.prepare('SELECT COUNT(*) n FROM sessions WHERE who = ?').get('user:' + id).n;
+  return Object.assign(c, { id, put, sso, counts, pwLogin, off, on, row, sessions });
+}
+
+test('管理系統停用（重查／進入／首頁提醒三條路都一樣）→ active=0、登入全部作廢、本機密碼被拒', async () => {
+  for (const [sub, path_] of [['DZY921', 'recheck'], ['DZY922', 'sso'], ['DZY923', 'counts']]) {
+    const c = await boundSetup(sub);
+    const embed = (await c.sso()).data.token;
+    const pw = (await c.pwLogin()).data.token;
+    assert.ok(embed && pw);
+    c.off();
+    if (path_ === 'recheck') { c.clock.add(6 * 60e3); assert.strictEqual((await c.call('GET', '/review', { token: embed })).status, 401, path_); }
+    else assert.strictEqual((await c[path_]()).status, 403, path_);
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 }, path_);
+    assert.strictEqual(c.sessions(), 0, path_);
+    assert.strictEqual((await c.call('GET', '/review', { token: pw })).status, 401, path_);
+    const n = c.fp.calls.length;
+    const r = await c.pwLogin();
+    assert.strictEqual(r.status, 401, path_); assert.strictEqual(r.message, '帳號或密碼錯誤');
+    assert.strictEqual(c.fp.calls.length, n, '已停用的帳號密碼登入不必問管理系統');
+    assert.strictEqual(c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n, 1, path_);
+    await c.done();
+  }
+});
+
+test('管理系統恢復後從管理系統進來 → 自動開回；首頁提醒只讀、不開回；只是沒有貨單核對權限不算停用', async () => {
+  const c = await boundSetup('DZY924');
+  c.off();
+  assert.strictEqual((await c.sso()).status, 403);
+  c.on();
+  assert.strictEqual((await c.counts()).status, 200);
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  c.fp.person('DZY924', { allowed: false });                        // 恢復在職但沒權限：不開回
+  assert.strictEqual((await c.sso()).status, 403);
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  c.on();
+  const r = await c.sso();
+  assert.strictEqual(r.status, 200, JSON.stringify(r));
+  assert.deepStrictEqual(c.row(), { active: 1, disabled_by_sso: 0 });
+  assert.strictEqual((await c.call('GET', '/review', { token: r.data.token })).status, 200);
+  assert.strictEqual((await c.pwLogin()).status, 200);
+  assert.strictEqual(c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_enable'").get().n, 1);
+  // 沒有貨單核對權限：本來啟用的帳號不停用
+  c.fp.person('DZY924', { allowed: false });
+  assert.strictEqual((await c.sso()).status, 403);
+  assert.deepStrictEqual(c.row(), { active: 1, disabled_by_sso: 0 });
+  await c.done();
+});
+
+test('管理員手動停用的帳號：管理系統停用再恢復、SSO 登入都不會復活；管理員存過檔或改綁編號就清掉自動開回的記號', async () => {
+  const c = await boundSetup('DZY925');
+  const stays = async (why) => {
+    c.on();
+    assert.strictEqual((await c.sso()).status, 403, why);
+    assert.strictEqual((await c.counts()).status, 403, why);
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 0 }, why);
+    assert.strictEqual((await c.pwLogin()).status, 401, why);
+  };
+  await c.put({ active: 0 });
+  await stays('手動停用');
+  c.off();
+  assert.strictEqual((await c.sso()).status, 403);
+  await stays('手動停用後管理系統又停用');
+  // 管理系統停用 → 管理員再按一次停用（帳號頁儲存會帶 active:0）
+  await c.put({ active: 1 }); c.off(); await c.sso();
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  await c.put({ name: '測試會計改名' });                                   // 沒帶 active：記號保留
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  await c.put({ active: 0 });
+  await stays('管理系統停用後管理員再存成停用');
+  // 管理員手動開回：清記號
+  await c.put({ active: 1 }); c.off(); await c.sso(); await c.put({ active: 1 });
+  assert.deepStrictEqual(c.row(), { active: 1, disabled_by_sso: 0 });
+  // 改綁到另一個人：舊編號的停用記號不帶過去
+  c.off(); await c.sso();
+  await c.put({ dzy_sub: 'DZY926' });
+  assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 0 });
+  c.fp.person('DZY926');
+  assert.strictEqual((await c.call('POST', '/sso', { body: { ticket: c.fp.ticket('DZY926') } })).status, 403);
+  await c.done();
+});
+
+test('純本機帳號（沒綁同仁編號）：密碼登入不問管理系統、別人被停用不受影響', async () => {
+  const c = await boundSetup('DZY927');
+  c.off(); await c.sso();
+  const n = c.fp.calls.length;
+  assert.ok(await c.login('acc-m', PASS.SEED_PASS_ACC_M));
+  assert.ok(await c.login('admin', PASS.SEED_PASS_ADMIN));
+  assert.ok(await c.login('X01', PASS.SEED_PASS_X01));
+  assert.strictEqual(c.fp.calls.length, n);
+  assert.deepStrictEqual(c.app.db.prepare("SELECT username FROM users WHERE active = 0 OR disabled_by_sso = 1").all().map((u) => u.username), ['acc-x']);
+  await c.done();
+});
+
+test('遷移 v14：沒有 disabled_by_sso 欄位的既有資料庫升級、重開不重跑；原本停用的帳號不會被當成管理系統停的', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v14mig-'));
+  const raw = new DatabaseSync(path.join(dir, 'purchase.db'));
+  MIGRATIONS.slice(0, 13).forEach((m, i) => { raw.exec('BEGIN'); if (typeof m === 'function') m(raw); else raw.exec(m); raw.exec(`PRAGMA user_version = ${i + 1}`); raw.exec('COMMIT'); });
+  raw.exec("INSERT INTO users (username, role, name, pass_hash, active, dzy_sub) VALUES ('old-on','admin','甲','h',1,'DZY931'), ('old-off','admin','乙','h',0,'DZY932')");
+  assert.ok(!raw.prepare('PRAGMA table_info(users)').all().some((c) => c.name === 'disabled_by_sso'));
+  raw.close();
+  for (let i = 0; i < 3; i++) {
+    const db = openDb(dir);
+    assert.strictEqual(db.prepare('PRAGMA user_version').get().user_version, SCHEMA_VERSION);
+    assert.deepStrictEqual(db.prepare('SELECT username, active, disabled_by_sso FROM users ORDER BY id').all().map((r) => Object.values(r)), [['old-on', 1, 0], ['old-off', 0, 0]]);
+    db.close();
+  }
+  fs.rmSync(dir, { recursive: true, force: true });
 });
