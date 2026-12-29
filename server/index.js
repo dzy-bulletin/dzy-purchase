@@ -454,7 +454,7 @@ function makeApp(cfg, opts) {
   }
 
   // ---------- P2：管理、基本資料、報表 ----------
-  const rctx = { route, db, A, now, readBody, parseJson, RAW, corsHeaders, cfg, pnlPush, sendJson };
+  const rctx = { route, db, A, now, readBody, parseJson, RAW, corsHeaders, cfg, pnlPush, sendJson, dzy };
   require('./master')(rctx);
   require('./reports')(rctx);
   // ---------- P3：損益對照、健康檢查 ----------
