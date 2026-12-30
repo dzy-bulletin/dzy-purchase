@@ -48,27 +48,44 @@ function principalOf(kind, row, db, sessionBrand) {
 }
 const whoOf = (p) => `${p.kind}:${p.id}`;
 
+const BAD_LOGIN_MSG = '帳號或密碼錯誤';
 const STORE_LOGIN_OFF_MSG = '門市請改用門市營運系統登入';
 const ACCT_LOGIN_OFF_MSG = '會計請改從鼎兆元管理系統（財務部門 → 貨單核對）進入';
 // ACCT_LOGIN_UNTIL 截止後（opts.acctLoginUntil＝截止時刻毫秒）：會計不能用密碼登入；admin 不受影響
 const acctLoginOff = (opts, role, now) => !!(opts && opts.acctLoginUntil && role === 'accountant' && now.getTime() >= opts.acctLoginUntil);
 
+// 登入失敗計一次：連錯 5 次鎖 15 分
+function countFail(db, table, row, now) {
+  const fails = row.fail_count + 1;
+  if (fails >= 5) db.prepare(`UPDATE ${table} SET fail_count = 0, locked_until = ? WHERE id = ?`).run(new Date(now.getTime() + 15 * 60e3).toISOString(), row.id);
+  else db.prepare(`UPDATE ${table} SET fail_count = ? WHERE id = ?`).run(fails, row.id);
+}
+
+// 停用中的會計／管理員帳號。不管誰停的、密碼對不對，都跑一次雜湊、計一次失敗、回同一句，外面分不出是手動停用還是管理系統停用。
+// 唯一例外：管理系統停用同步停掉的、密碼正確、這個角色現在也還能用密碼登入 → 回 {held}（還沒登入），由 sso.passwordLogin 向管理系統確認後決定。
+function loginDisabledUser(db, row, password, now, opts) {
+  const usable = String(row.pass_hash).startsWith('scrypt$');           // 沒設過密碼的（!sso）拿 DUMMY 墊時間，結果一律當錯
+  const pwOk = verifyPassword(password, usable ? row.pass_hash : DUMMY) && usable;
+  if (pwOk && row.disabled_by_sso && row.dzy_sub && !acctLoginOff(opts, row.role, now)) return { held: { id: row.id, dzy_sub: row.dzy_sub, pass_hash: row.pass_hash } };
+  countFail(db, 'users', row, now);
+  throw new ApiError('AUTH', BAD_LOGIN_MSG);
+}
+
+// 成功回 {principal, token, expires_at}；停用同步停掉的帳號密碼正確時回 {held}（見上），沒有 token
 function login(db, account, password, now, opts) {
   now = now || new Date();
   if (typeof account !== 'string' || typeof password !== 'string' || !account || !password) throw new ApiError('BAD_INPUT', '請輸入帳號與密碼');
   const found = findAccount(db, account);
-  if (!found) { verifyPassword(password, DUMMY); throw new ApiError('AUTH', '帳號或密碼錯誤'); }
+  if (!found) { verifyPassword(password, DUMMY); throw new ApiError('AUTH', BAD_LOGIN_MSG); }
   const { kind, row } = found;
   if (kind === 'store' && opts && opts.storeLoginOff) throw new ApiError('FORBIDDEN', STORE_LOGIN_OFF_MSG);
   const table = kind === 'store' ? 'stores' : 'users';
   if (row.locked_until && new Date(row.locked_until) > now) throw new ApiError('LOCKED', '密碼錯誤次數過多，已鎖定 15 分鐘，請稍後再試');
-  if (!row.active || !verifyPassword(password, row.pass_hash)) {
-    if (!row.active) throw new ApiError('AUTH', '帳號或密碼錯誤');
-    const fails = row.fail_count + 1;
-    if (fails >= 5) db.prepare(`UPDATE ${table} SET fail_count = 0, locked_until = ? WHERE id = ?`).run(new Date(now.getTime() + 15 * 60e3).toISOString(), row.id);
-    else db.prepare(`UPDATE ${table} SET fail_count = ? WHERE id = ?`).run(fails, row.id);
-    throw new ApiError('AUTH', '帳號或密碼錯誤');
+  if (!row.active) {
+    if (kind === 'user') return loginDisabledUser(db, row, password, now, opts);
+    throw new ApiError('AUTH', BAD_LOGIN_MSG);
   }
+  if (!verifyPassword(password, row.pass_hash)) { countFail(db, table, row, now); throw new ApiError('AUTH', BAD_LOGIN_MSG); }
   if (kind === 'user' && acctLoginOff(opts, row.role, now)) throw new ApiError('FORBIDDEN', ACCT_LOGIN_OFF_MSG);   // 密碼對了才說（不洩漏帳號是否存在）
   db.prepare(`UPDATE ${table} SET fail_count = 0, locked_until = NULL WHERE id = ?`).run(row.id);
   const p = principalOf(kind, row, db, null);
@@ -159,4 +176,4 @@ function canSeeSlip(p, slip, { storeOwn = true } = {}) {
   return false;
 }
 
-module.exports = { ACCT_LOGIN_OFF_MSG, principalOf, authenticateServiceKey, changePassword, hashPassword, verifyPassword, login, authenticate, logout, switchBrand, requireRole, canSeeSlip, whoOf, sha256 };
+module.exports = { ACCT_LOGIN_OFF_MSG, BAD_LOGIN_MSG, countFail, principalOf, authenticateServiceKey, changePassword, hashPassword, verifyPassword, login, authenticate, logout, switchBrand, requireRole, canSeeSlip, whoOf, sha256 };
