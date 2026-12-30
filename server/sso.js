@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const { ApiError } = require('./http-util');
 const { audit } = require('./db');
-const { sha256, principalOf, whoOf } = require('./auth');
+const { sha256, principalOf, whoOf, login, countFail, BAD_LOGIN_MSG } = require('./auth');
 const { TICKET_RE, BUSINESS_CODES } = require('./dzy');
 
 const EMBED_MS = 12 * 3600e3;          // 嵌入 session 有效期
@@ -26,6 +26,7 @@ const MSG_CHANGED = '你在管理系統的權限已變更，請回管理系統�
 const MSG_NO_PERM = '你在管理系統沒有「貨單核對」權限，請洽 Eason';
 const MSG_TICKET = '入場券無效或已過期，請回管理系統重新整理';
 const MSG_DISABLED = '你的貨單帳號已停用，請洽 Eason';
+const MSG_HELD_UNSURE = '暫時無法向管理系統確認帳號狀態，請稍後再試或從管理系統進入';
 
 // 兌券失敗 → 錯誤（/sso 與 /sso/counts 共用）
 function failFor(r) {
@@ -63,6 +64,12 @@ function disableBySso(db, sub) {
   });
 }
 
+// 管理系統停過的帳號開回來。呼叫端要先確認：管理系統剛回 ok，而且 mayEnter 成立。extra 併進稽核紀錄（從哪條路開回）
+function enableBySso(db, id, sub, extra) {
+  db.prepare('UPDATE users SET active = 1, disabled_by_sso = 0 WHERE id = ?').run(id);
+  audit(db, 'sso', 'sso_user_enable', null, { active: 0 }, Object.assign({ id, sub, active: 1 }, extra));
+}
+
 // 綁了管理系統同仁編號、又設了本機密碼的帳號：停用當下沒有嵌入頁開著就收不到通知，所以密碼對了之後當場問一次。
 // 只在明確回「已停用」時擋；連不上／回覆異常照舊放行（管理系統掛掉時，管理員的本機備用入口不能跟著掛）。沒綁編號的帳號完全不問。
 // 查的結果記在剛發的 session 上（th），之後的重查由 makeLocalResolver 接手。
@@ -73,7 +80,41 @@ async function checkPasswordLogin(db, dzy, userId, th, nowDate) {
   const r = await dzy.who(u.dzy_sub);
   if (r.kind !== 'inactive') { markChecked(db, th, r, nowDate); return; }
   disableBySso(db, u.dzy_sub);                        // 連同剛剛發的 session 一起刪掉
-  throw new ApiError('AUTH', '帳號或密碼錯誤');       // 與其他停用帳號同一句
+  throw new ApiError('AUTH', BAD_LOGIN_MSG);          // 與其他停用帳號同一句
+}
+
+// POST /login 的完整流程。now、authOpts 是函式：向管理系統查完之後要用當下的時間與設定重新判斷。
+async function passwordLogin(db, dzy, account, password, now, authOpts) {
+  const r = login(db, account, password, now(), authOpts());
+  if (r.held) return restoreAndLogin(db, dzy, r.held, account, password, now, authOpts);
+  if (r.principal.kind === 'user') await checkPasswordLogin(db, dzy, r.principal.id, sha256(r.token), now());
+  return r;
+}
+
+// 管理系統停用同步停掉的帳號、密碼已核對正確：當場問管理系統，條件與 /sso 自動開回相同（回 ok＝在職且有貨單核對權限）才開回並登入。
+//   仍停用、或在職但沒有貨單核對權限 → 照舊「帳號或密碼錯誤」，一樣計一次失敗。
+//   查不到（連不上、回覆異常、金鑰被拒、功能沒設）→ 不開回。與 checkPasswordLogin 相反：那邊本來就能登入，這裡是把停用的人放回來。
+async function restoreAndLogin(db, dzy, held, account, password, now, authOpts) {
+  const r = await dzy.who(held.dzy_sub);              // 功能沒設時回 unreachable
+  const read = () => db.prepare('SELECT * FROM users WHERE id = ?').get(held.id);
+  if (r.kind === 'inactive' || r.kind === 'denied') {
+    const u = read();
+    if (u) countFail(db, 'users', u, now());
+    throw new ApiError('AUTH', BAD_LOGIN_MSG);
+  }
+  if (r.kind !== 'ok') {
+    if (r.kind === 'rejected') console.error('停用帳號用密碼登入時管理系統回覆異常（' + String(r.error) + '），不開回');
+    throw new ApiError('UPSTREAM', MSG_HELD_UNSURE);
+  }
+  // 開回與登入同一個交易：重跑一次 login()（鎖定、會計截止日照擋），它拒絕就整筆退回、帳號維持停用
+  return db.tx(() => {
+    const u = read();                                 // 查詢期間管理員可能手動停用、改綁編號或重設密碼
+    if (!u || !mayEnter(u) || u.dzy_sub !== held.dzy_sub || u.pass_hash !== held.pass_hash) throw new ApiError('AUTH', BAD_LOGIN_MSG);
+    if (!u.active) enableBySso(db, u.id, u.dzy_sub, { via: 'password_login', reason: '密碼正確，管理系統回報啟用中' });
+    const out = login(db, account, password, now(), authOpts());
+    markChecked(db, sha256(out.token), r, now());
+    return out;
+  });
 }
 
 // 密碼登入 session 的查詢紀錄：管理系統確認這個人在職（含沒有貨單核對權限）才更新 verified_at，其餘只記「試過了」
@@ -179,8 +220,7 @@ function register(route, { db, dzy, now, readBody, parseJson }) {
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
         audit(db, whoOf({ kind: 'user', id }), 'sso_user_create', null, null, { id, username, name: ident.name, sub: ident.sub, role: 'accountant' });
       } else if (!u.active) {                        // 管理系統停用過、現在恢復了
-        db.prepare('UPDATE users SET active = 1, disabled_by_sso = 0 WHERE id = ?').run(u.id);
-        audit(db, 'sso', 'sso_user_enable', null, { active: 0 }, { id: u.id, sub: ident.sub, active: 1 });
+        enableBySso(db, u.id, ident.sub);
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(u.id);
       }
       const p = principalOf('user', u, db, null);
@@ -263,4 +303,4 @@ function makeResolver(db, dzy) {
   };
 }
 
-module.exports = { clientIp, RATE_MAX, register, makeResolver, makeLocalResolver, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
+module.exports = { clientIp, RATE_MAX, register, makeResolver, makeLocalResolver, passwordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };

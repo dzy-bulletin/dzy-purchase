@@ -44,7 +44,7 @@ async function fakePlatform() {
         st.tickets.delete(p.ticket);
         return send({ ok: true, data: ident(sub) });
       }
-      if (j.action === 'svcPurchaseWho') return send({ ok: true, data: ident(p.sub) });
+      if (j.action === 'svcPurchaseWho') { const data = ident(p.sub); if (st.onWho) st.onWho(); return send({ ok: true, data }); }     // onWho：模擬查詢還沒回來時發生的事
       return send({ ok: false, code: 'bad_input' });
     });
   });
@@ -509,10 +509,10 @@ test('管理系統停用（重查／進入／首頁提醒三條路都一樣）�
       assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 }, path_);
       assert.strictEqual(c.sessions(), 0, path_);
       assert.strictEqual((await c.call('GET', '/review', { token: pw })).status, 401, path_);
-      const n = c.fp.calls.length;
+      const n = rawCalls(c);
       const r = await c.pwLogin();
       assert.strictEqual(r.status, 401, path_); assert.strictEqual(r.message, '帳號或密碼錯誤');
-      assert.strictEqual(c.fp.calls.length, n, '已停用的帳號密碼登入不必問管理系統');
+      assert.strictEqual(rawCalls(c), n + 1, '停用同步停掉的帳號：密碼對了問一次有沒有恢復');
       assert.strictEqual(c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n, 1, path_);
     } finally { await c.done(); }
   }
@@ -679,6 +679,7 @@ const sessRow = (c, token) => c.app.db.prepare('SELECT verified_at, tried_at FRO
 
 const disables = (c) => c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n;
 const UNTOUCHED = { active: 1, disabled_by_sso: 0 };
+const HELD_MSG = '暫時無法向管理系統確認帳號狀態，請稍後再試或從管理系統進入';
 
 test('密碼登入後才在管理系統停用（沒有嵌入頁）→ 超過重查間隔回 401、所有裝置的密碼登入失效、本機旗標不動；停用期間再登入仍被擋', async () => {
   const c = await boundSetup('DZY951');
@@ -747,7 +748,9 @@ for (const [mode, label] of [['down', '斷線'], ['unauthorized', '金鑰被拒'
       assert.strictEqual((await review(c, tok)).status, 401);
       assert.strictEqual((await review(c, embed)).status, 401);
       if (mode === 'down') c.fp.down = true; else c.fp.garbage = mode;
-      assert.strictEqual((await c.pwLogin()).status, 401);
+      const r = await c.pwLogin();
+      assert.strictEqual(r.status, 503); assert.strictEqual(r.message, HELD_MSG); assert.ok(!r.data);
+      assert.strictEqual(c.sessions(), 0);
       assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
     } finally { console.error = err; await c.done(); }
   });
@@ -831,6 +834,192 @@ test('停用後在重查間隔內改密碼，拿到的新登入狀態下一個�
     assert.strictEqual(r.status, 200, JSON.stringify(r));
     assert.strictEqual((await review(c, r.data.token)).status, 401);
     assert.strictEqual(c.sessions(), 0);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+  } finally { await c.done(); }
+});
+
+// ---------- 停用同步停掉的帳號：管理系統重新啟用後，用本機密碼登入就開回 ----------
+const HELD = { active: 0, disabled_by_sso: 1 };
+const enableRows = (c) => c.app.db.prepare("SELECT who, before, after FROM audit WHERE action = 'sso_user_enable'").all();
+const lockRow = (c) => ({ ...c.app.db.prepare('SELECT fail_count, locked_until FROM users WHERE id = ?').get(c.id) });
+const wrongLogin = (c, password) => c.call('POST', '/login', { body: { account: 'acc-x', password: password || 'wrong-pass' } });
+const quiet = async (fn) => { const err = console.error; console.error = () => {}; try { return await fn(); } finally { console.error = err; } };
+// 管理系統停用、本機帳號已被同步停掉；接著管理系統那邊重新啟用（c.on）
+async function heldSetup(sub) {
+  const c = await boundSetup(sub);
+  c.off();
+  assert.strictEqual((await c.sso()).status, 403);
+  assert.deepStrictEqual(c.row(), HELD);
+  c.on();
+  return c;
+}
+// 被拒而且什麼都沒開
+async function refused(c, r, why) {
+  assert.strictEqual(r.status, 401, why); assert.strictEqual(r.error, 'AUTH', why); assert.strictEqual(r.message, '帳號或密碼錯誤', why); assert.ok(!r.data, why);
+  assert.strictEqual(c.sessions(), 0, why); assert.strictEqual(enableRows(c).length, 0, why);
+}
+
+test('停用同步停掉→管理系統重新啟用→本機密碼登入：當場開回並登入、記一筆稽核（不含密碼）、之後照常 5 分鐘重查', async () => {
+  const c = await heldSetup('DZY970');
+  try {
+    assert.strictEqual((await wrongLogin(c)).status, 401);
+    const n = rawCalls(c);
+    const r = await c.pwLogin();
+    assert.strictEqual(r.status, 200, JSON.stringify(r)); assert.strictEqual(r.data.role, 'accountant');
+    assert.strictEqual(rawCalls(c), n + 1);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+    assert.deepStrictEqual(lockRow(c), { fail_count: 0, locked_until: null });
+    const a = enableRows(c);
+    assert.strictEqual(a.length, 1); assert.strictEqual(a[0].who, 'sso');
+    assert.deepStrictEqual(JSON.parse(a[0].after), { id: c.id, sub: 'DZY970', active: 1, via: 'password_login', reason: '密碼正確，管理系統回報啟用中' });
+    assert.ok(!c.app.db.prepare('SELECT before, after FROM audit').all().some((x) => (String(x.before) + x.after).includes(PASS.SEED_PASS_ACC_X)));
+    assert.strictEqual((await review(c, r.data.token)).status, 200);
+    assert.strictEqual(rawCalls(c), n + 1, '登入當下查過，5 分鐘內不重查');
+    c.off(); c.clock.add(6 * 60e3);
+    assert.strictEqual((await review(c, r.data.token)).status, 401, '又停用：下次重查就失效');
+  } finally { await c.done(); }
+});
+
+test('停用同步停掉：管理系統仍停用、或在職但沒有貨單核對權限（/sso 也不開回）→ 照舊拒絕、計一次失敗', async () => {
+  const c = await heldSetup('DZY971');
+  try {
+    c.off();
+    await refused(c, await c.pwLogin(), '仍停用');
+    c.fp.person('DZY971', { allowed: false });
+    assert.strictEqual((await c.sso()).status, 403);
+    await refused(c, await c.pwLogin(), '沒有貨單核對權限');
+    assert.deepStrictEqual(c.row(), HELD);
+    assert.strictEqual(lockRow(c).fail_count, 2);
+  } finally { await c.done(); }
+});
+
+test('停用同步停掉：管理系統查不到（斷線／逾時／缺欄位／不是 JSON／編號不符／金鑰被拒／業務錯誤／沒設網址或金鑰）→ 503 請稍後再試、不開回', async () => quiet(async () => {
+  const c = await heldSetup('DZY972');
+  try {
+    const unsure = async (x, why) => {
+      const r = await x.call('POST', '/login', { body: { account: 'acc-x', password: PASS.SEED_PASS_ACC_X } });
+      assert.strictEqual(r.status, 503, why); assert.strictEqual(r.error, 'UPSTREAM', why); assert.strictEqual(r.message, HELD_MSG, why); assert.ok(!r.data, why);
+      assert.deepStrictEqual({ ...x.app.db.prepare("SELECT active, disabled_by_sso FROM users WHERE username = 'acc-x'").get() }, HELD, why);
+      assert.strictEqual(enableRows(x).length, 0, why);
+    };
+    c.fp.down = true; await unsure(c, '斷線'); c.fp.down = false;
+    for (const g of ['html', 'shape', 'biz', 'unauthorized', 'no_emp']) { c.fp.garbage = g; await unsure(c, g); }
+    c.fp.garbage = null;
+    const good = c.fp.idents.DZY972;
+    for (const k of ['active', 'allowed', 'name', 'emp_no', 'token_after']) { c.fp.idents.DZY972 = Object.assign({}, good, { [k]: undefined }); await unsure(c, '缺 ' + k); }
+    c.fp.idents.DZY972 = Object.assign({}, good, { active: 'true' }); await unsure(c, 'active 不是布林');
+    c.fp.idents.DZY972 = Object.assign({}, good, { sub: 'DZY999', emp_no: 'DZY999' }); await unsure(c, '回了別人');
+    c.fp.idents.DZY972 = good;
+    assert.strictEqual(c.sessions(), 0);
+    assert.strictEqual(lockRow(c).fail_count, 0, '密碼是對的，不計失敗');
+    // 沒設網址、沒設金鑰、逾時：各起一台
+    const slow = http.createServer(() => {});                              // 永遠不回
+    await new Promise((r) => slow.listen(0, '127.0.0.1', r));
+    try {
+      for (const [why, cfg] of [['沒設網址', { DZY_PURCHASE_SVC_KEY: SVC }], ['沒設金鑰', { DZY_PLATFORM_URL: c.fp.url }], ['逾時', { DZY_PLATFORM_URL: `http://127.0.0.1:${slow.address().port}/api`, DZY_PURCHASE_SVC_KEY: SVC, DZY_TIMEOUT_MS: 100 }]]) {
+        const x = await startApp({ cfg });
+        try {
+          x.app.db.prepare("UPDATE users SET active = 0, disabled_by_sso = 1, dzy_sub = 'DZY972' WHERE username = 'acc-x'").run();
+          await unsure(x, why);
+        } finally { await x.close(); }
+      }
+    } finally { slow.closeAllConnections(); await new Promise((r) => slow.close(r)); }
+    assert.strictEqual((await c.pwLogin()).status, 200, '管理系統恢復正常後可登入');
+  } finally { await c.done(); }
+}));
+
+test('手動停用、帳號頁存過檔、改綁過編號的帳號：管理系統回啟用中，本機密碼也不開回、不問管理系統', async () => {
+  const cases = {
+    手動停用: async (c) => { await c.sso(); c.app.db.prepare("DELETE FROM audit WHERE action = 'sso_user_enable'").run(); await c.put({ active: 0 }); },
+    帳號頁存過檔: async (c) => { await c.put({ active: 0 }); },
+    改綁過編號: async (c) => { c.fp.person('DZY974'); await c.put({ dzy_sub: 'DZY974' }); },
+    解除綁定: async (c) => { await c.put({ dzy_sub: '' }); },
+  };
+  for (const [why, act] of Object.entries(cases)) {
+    const c = await heldSetup('DZY973');
+    try {
+      await act(c);
+      const n = rawCalls(c);
+      await refused(c, await c.pwLogin(), why);
+      assert.strictEqual(rawCalls(c), n, why);
+      assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 0 }, why);
+    } finally { await c.done(); }
+  }
+});
+
+test('停用帳號密碼錯：不問管理系統；手動停用與同步停用的回應、計次、鎖定逐次相同；鎖定中密碼對也不查不開', async () => {
+  const seen = {};
+  for (const how of ['同步停用', '手動停用']) {
+    const c = await heldSetup('DZY975');
+    try {
+      if (how === '手動停用') await c.put({ active: 0 });
+      const n = rawCalls(c), out = [];
+      for (let i = 0; i < 7; i++) { const r = await wrongLogin(c); out.push([r.status, r.error, r.message, lockRow(c)]); }
+      const locked = await c.pwLogin();
+      out.push([locked.status, locked.error, locked.message]);
+      assert.strictEqual(rawCalls(c), n, how);
+      assert.strictEqual(c.row().active, 0, how); assert.strictEqual(enableRows(c).length, 0, how);
+      assert.deepStrictEqual(out.map((x) => x[1]), ['AUTH', 'AUTH', 'AUTH', 'AUTH', 'AUTH', 'LOCKED', 'LOCKED', 'LOCKED'], how);
+      seen[how] = out;
+      c.clock.add(16 * 60e3);
+      assert.strictEqual((await c.pwLogin()).status, how === '同步停用' ? 200 : 401, how);
+    } finally { await c.done(); }
+  }
+  assert.deepStrictEqual(seen['同步停用'], seen['手動停用']);
+});
+
+test('停用帳號沒設過密碼（從管理系統自動建的）：任何字串都登不進、不問管理系統', async () => {
+  const c = await heldSetup('DZY976');
+  try {
+    c.app.db.prepare("UPDATE users SET pass_hash = '!sso' WHERE id = ?").run(c.id);
+    const n = rawCalls(c);
+    for (const pw of ['!sso', 'dummy-not-a-real-password']) await refused(c, await wrongLogin(c, pw), pw);
+    assert.strictEqual(rawCalls(c), n);
+    assert.deepStrictEqual(c.row(), HELD);
+  } finally { await c.done(); }
+});
+
+test('會計密碼登入截止後：停用同步停掉的會計不開回、不問管理系統；管理員不受截止日影響、照樣開回', async () => {
+  const c = await heldSetup('DZY977');
+  try {
+    c.cfg.ACCT_LOGIN_UNTIL = c.clock.now().getTime() - 1;
+    const n = rawCalls(c);
+    await refused(c, await c.pwLogin(), '會計');
+    assert.strictEqual(rawCalls(c), n);
+    assert.deepStrictEqual(c.row(), HELD);
+    c.app.db.prepare("UPDATE users SET role = 'admin', brand_id = NULL WHERE id = ?").run(c.id);
+    const r = await c.pwLogin();
+    assert.strictEqual(r.status, 200); assert.strictEqual(r.data.role, 'admin');
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+  } finally { await c.done(); }
+});
+
+test('等管理系統回覆期間狀態變了：手動停用／改綁／重設密碼／被鎖／過了截止日 → 都不登入、不開回、不留稽核', async () => {
+  const cases = {
+    手動停用: [(c) => c.app.db.prepare('UPDATE users SET disabled_by_sso = 0 WHERE id = ?').run(c.id), 401],
+    改綁編號: [(c) => c.app.db.prepare("UPDATE users SET dzy_sub = 'DZY979' WHERE id = ?").run(c.id), 401],
+    重設密碼: [(c) => c.app.db.prepare("UPDATE users SET pass_hash = 'scrypt$00$00' WHERE id = ?").run(c.id), 401],
+    被鎖定: [(c) => c.app.db.prepare('UPDATE users SET locked_until = ? WHERE id = ?').run(new Date(c.clock.now().getTime() + 60e3).toISOString(), c.id), 403],
+    過了會計截止日: [(c) => { c.cfg.ACCT_LOGIN_UNTIL = c.clock.now().getTime() - 1; }, 403],
+  };
+  for (const [why, [act, status]] of Object.entries(cases)) {
+    const c = await heldSetup('DZY978');
+    try {
+      c.fp.onWho = () => act(c);
+      const r = await c.pwLogin();
+      assert.strictEqual(r.status, status, why); assert.ok(!r.data, why);
+      assert.strictEqual(c.row().active, 0, why);
+      assert.strictEqual(c.sessions(), 0, why); assert.strictEqual(enableRows(c).length, 0, why);
+    } finally { await c.done(); }
+  }
+});
+
+test('停用同步停掉的帳號同時送兩次登入：都成功、只開回一次', async () => {
+  const c = await heldSetup('DZY980');
+  try {
+    const rs = await Promise.all([c.pwLogin(), c.pwLogin()]);
+    assert.deepStrictEqual(rs.map((r) => r.status), [200, 200]);
+    assert.strictEqual(enableRows(c).length, 1);
     assert.deepStrictEqual(c.row(), UNTOUCHED);
   } finally { await c.done(); }
 });

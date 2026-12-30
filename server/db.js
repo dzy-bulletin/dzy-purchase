@@ -118,7 +118,7 @@ const MIGRATIONS = [
   // v13（2026-11-07 貨單價格同步 P1）：入帳事件 price_feed＋settings.feed_epoch，並依入帳先後回填既有已入帳單。
   //  這一格是函式（要用 JS 組事件內容），跟其他格一樣在同一個遷移交易內、開始收 HTTP 之前跑完；舊程式開 v13 庫照常可用（只多兩張表）。
   (db) => require('./price-feed').migrate(db),
-  // v14（2026-12-29）：users.disabled_by_sso＝1 表示這個帳號是「管理系統停用」連帶停的（active=0），之後在管理系統恢復、從管理系統進來時自動開回。
+  // v14（2026-12-29）：users.disabled_by_sso＝1 表示這個帳號是「管理系統停用」連帶停的（active=0），之後在管理系統恢復、從管理系統進來或用本機密碼登入時自動開回。
   //  管理員手動停用＝0，不會因此復活。既有資料一律 0（原本就停用的當手動停用）；舊程式開 v14 庫照常可用（只多一欄、有預設值）。
   `ALTER TABLE users ADD COLUMN disabled_by_sso INTEGER NOT NULL DEFAULT 0;`,
 ];
