@@ -85,13 +85,15 @@ function markChecked(db, th, r, nowDate) {
 
 // 本機密碼登入的 session（principal 是 user、不是嵌入）：帳號有綁同仁編號就每 5 分鐘重查一次，停用的人不能靠舊登入繼續看。
 // 只認「已停用」。沒有貨單核對權限、管理系統登出全部裝置／改密碼，都不影響本機密碼登入（與登入當下的判斷一致）。
+// 停用時只收掉這個人的密碼登入（所有裝置），不改本機帳號：之後再登入由 checkPasswordLogin 判斷，重新啟用就登得進來。
+// 嵌入 session 不能一起刪：刪了它就沒機會自己重查、把帳號標成停用，管理系統斷線時密碼登入反而放行。
 // 查不到（連不上、回覆異常、被拒）：比照嵌入 session，從上次確認起最多沿用 30 分鐘、之後 503，不刪 session；
 // 從沒確認成功過的（登入時就查不到、部署前發的）從發出 session 起算。
 function makeLocalResolver(db, dzy) {
   const inflight = new Map();
-  async function recheck(th, sub, nowDate) {
+  async function recheck(th, who, sub, nowDate) {
     const r = await dzy.who(sub);
-    if (r.kind === 'inactive') { disableBySso(db, sub); return r; }
+    if (r.kind === 'inactive') { db.prepare('DELETE FROM sessions WHERE who = ? AND sub IS NULL').run(who); return r; }
     if (r.kind === 'rejected') console.error('管理系統重查回覆異常（' + String(r.error) + '），暫當連不上處理');
     markChecked(db, th, r, nowDate);
     return r;
@@ -108,7 +110,7 @@ function makeLocalResolver(db, dzy) {
       const failed = row.tried_at && (!row.verified_at || Date.parse(row.tried_at) > Date.parse(row.verified_at));
       if (!failed || nowDate.getTime() - Date.parse(row.tried_at) >= RETRY_BACKOFF_MS) {
         let pr = inflight.get(th);
-        if (!pr) { pr = recheck(th, u.dzy_sub, nowDate).finally(() => inflight.delete(th)); inflight.set(th, pr); }
+        if (!pr) { pr = recheck(th, whoOf(p), u.dzy_sub, nowDate).finally(() => inflight.delete(th)); inflight.set(th, pr); }
         if ((await pr).kind === 'inactive') throw new ApiError('AUTH', MSG_DISABLED);
       }
       row = read();                                   // 等待期間 session 可能已被作廢（登出、停用、改角色）

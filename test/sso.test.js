@@ -677,22 +677,81 @@ const rawCalls = (c) => c.fp.calls.filter((x) => x.raw).length;
 const review = (c, token) => c.call('GET', '/review', { token });
 const sessRow = (c, token) => c.app.db.prepare('SELECT verified_at, tried_at FROM sessions WHERE token_hash = ?').get(crypto.createHash('sha256').update(token).digest('hex'));
 
-test('密碼登入後才在管理系統停用（沒有嵌入頁）→ 超過重查間隔的請求回 401、本機帳號停用、登入全部作廢', async () => {
+const disables = (c) => c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n;
+const UNTOUCHED = { active: 1, disabled_by_sso: 0 };
+
+test('密碼登入後才在管理系統停用（沒有嵌入頁）→ 超過重查間隔回 401、所有裝置的密碼登入失效、本機旗標不動；停用期間再登入仍被擋', async () => {
   const c = await boundSetup('DZY951');
   try {
-    const tok = (await c.pwLogin()).data.token, other = (await c.pwLogin()).data.token;
-    assert.strictEqual((await review(c, tok)).status, 200);
+    const toks = [];
+    for (let i = 0; i < 3; i++) toks.push((await c.pwLogin()).data.token);       // 三台裝置
+    for (const k of toks) assert.strictEqual((await review(c, k)).status, 200);
     c.off();
     c.clock.add(86400e3);
-    const r = await review(c, tok);
+    const r = await review(c, toks[0]);
     assert.strictEqual(r.status, 401); assert.strictEqual(r.error, 'AUTH'); assert.strictEqual(r.message, '你的貨單帳號已停用，請洽 Eason');
-    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
     assert.strictEqual(c.sessions(), 0);
-    assert.strictEqual((await review(c, tok)).status, 401);
-    assert.strictEqual((await review(c, other)).status, 401);
-    assert.strictEqual(c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n, 1);
+    for (const k of toks) assert.strictEqual((await review(c, k)).status, 401);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+    assert.strictEqual(disables(c), 0);
+    const again = await c.pwLogin();                                              // 登入當下查詢（主線既有行為）
+    assert.strictEqual(again.status, 401); assert.strictEqual(again.message, '帳號或密碼錯誤');
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
   } finally { await c.done(); }
 });
+
+test('重查到停用後管理系統又重新啟用（停用期間沒再登入）→ 本機密碼直接登得進來', async () => {
+  const c = await boundSetup('DZY961');
+  try {
+    const tok = (await c.pwLogin()).data.token;
+    c.off();
+    c.clock.add(6 * 60e3);
+    assert.strictEqual((await review(c, tok)).status, 401);
+    c.on();
+    const r = await c.pwLogin();
+    assert.strictEqual(r.status, 200, JSON.stringify(r));
+    assert.strictEqual((await review(c, r.data.token)).status, 200);
+    assert.strictEqual((await review(c, tok)).status, 401, '收掉的舊登入不復活');
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+  } finally { await c.done(); }
+});
+
+test('密碼登入重查到停用：只收密碼登入，嵌入登入等自己下次重查才失效並標記停用', async () => {
+  const c = await boundSetup('DZY962');
+  try {
+    const tok = (await c.pwLogin()).data.token;
+    c.clock.add(3 * 60e3);
+    const embed = (await c.sso()).data.token;                        // 嵌入登入比密碼登入晚 3 分鐘
+    c.off();
+    c.clock.add(3 * 60e3);                                           // 密碼登入到期該查，嵌入登入還在 5 分鐘內
+    assert.strictEqual((await review(c, tok)).status, 401);
+    assert.strictEqual(c.sessions(), 1);
+    assert.strictEqual((await review(c, embed)).status, 200);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+    c.clock.add(3 * 60e3);
+    assert.strictEqual((await review(c, embed)).status, 401);
+    assert.strictEqual(c.sessions(), 0);
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  } finally { await c.done(); }
+});
+
+for (const [mode, label] of [['down', '斷線'], ['unauthorized', '金鑰被拒']]) {
+  test(`嵌入＋密碼登入都在線→停用→密碼頁先請求→嵌入頁請求→管理系統${label}時密碼登入：仍被擋（與主線相同）`, async () => {
+    const c = await boundSetup('DZY963');
+    const err = console.error; console.error = () => {};
+    try {
+      const embed = (await c.sso()).data.token;
+      const tok = (await c.pwLogin()).data.token;
+      c.off();
+      c.clock.add(6 * 60e3);
+      assert.strictEqual((await review(c, tok)).status, 401);
+      assert.strictEqual((await review(c, embed)).status, 401);
+      if (mode === 'down') c.fp.down = true; else c.fp.garbage = mode;
+      assert.strictEqual((await c.pwLogin()).status, 401);
+      assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+    } finally { console.error = err; await c.done(); }
+  });
+}
 
 test('密碼登入狀態重查：5 分鐘內不打管理系統；過期後同時多個請求只查一次', async () => {
   const c = await boundSetup('DZY952');
@@ -724,7 +783,8 @@ test('部署前就發出去的密碼登入狀態（沒有確認紀錄）：第�
     c.app.db.prepare('UPDATE sessions SET verified_at = NULL, tried_at = NULL').run();
     c.off();
     assert.strictEqual((await review(c, tok)).status, 401);
-    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+    assert.strictEqual(c.sessions(), 0);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
   } finally { await c.done(); }
 });
 
@@ -770,7 +830,8 @@ test('停用後在重查間隔內改密碼，拿到的新登入狀態下一個�
     const r = await c.call('POST', '/password', { token: tok, body: { old_password: PASS.SEED_PASS_ACC_X, new_password: 'pw-new-955' } });
     assert.strictEqual(r.status, 200, JSON.stringify(r));
     assert.strictEqual((await review(c, r.data.token)).status, 401);
-    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+    assert.strictEqual(c.sessions(), 0);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
   } finally { await c.done(); }
 });
 
