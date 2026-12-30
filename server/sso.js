@@ -112,6 +112,8 @@ async function restoreAndLogin(db, dzy, held, account, password, now, authOpts) 
     if (!u || !mayEnter(u) || u.dzy_sub !== held.dzy_sub || u.pass_hash !== held.pass_hash) throw new ApiError('AUTH', BAD_LOGIN_MSG);
     if (!u.active) enableBySso(db, u.id, u.dzy_sub, { via: 'password_login', reason: '密碼正確，管理系統回報啟用中' });
     const out = login(db, account, password, now(), authOpts());
+    // login() 用帳號名稱找人：查詢期間這個名稱可能改給了別人（密碼又剛好相同），登入到的不是原本那個人就整筆退回
+    if (out.principal?.kind !== 'user' || out.principal.id !== held.id) throw new ApiError('AUTH', BAD_LOGIN_MSG);
     markChecked(db, sha256(out.token), r, now());
     return out;
   });

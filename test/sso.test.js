@@ -44,7 +44,7 @@ async function fakePlatform() {
         st.tickets.delete(p.ticket);
         return send({ ok: true, data: ident(sub) });
       }
-      if (j.action === 'svcPurchaseWho') { const data = ident(p.sub); if (st.onWho) st.onWho(); return send({ ok: true, data }); }     // onWho：模擬查詢還沒回來時發生的事
+      if (j.action === 'svcPurchaseWho') { const data = ident(p.sub); return Promise.resolve(st.onWho && st.onWho()).then(() => send({ ok: true, data })); }     // onWho：模擬查詢還沒回來時發生的事
       return send({ ok: false, code: 'bad_input' });
     });
   });
@@ -1012,6 +1012,66 @@ test('等管理系統回覆期間狀態變了：手動停用／改綁／重設�
       assert.strictEqual(c.sessions(), 0, why); assert.strictEqual(enableRows(c).length, 0, why);
     } finally { await c.done(); }
   }
+});
+
+// A＝acc-x（同步停用、管理系統已重新啟用）；B＝acc-m（密碼與 A 相同、本機啟用、管理系統已停用但還沒同步到本機）。during 在等管理系統回覆 A 的期間執行
+async function renameSetup(during) {
+  const c = await heldSetup('DZY981');
+  const b = await c.uid('acc-m');
+  c.app.db.prepare("UPDATE users SET dzy_sub = 'DZY982', pass_hash = (SELECT pass_hash FROM users WHERE id = ?) WHERE id = ?").run(c.id, b);
+  c.fp.idents.DZY982 = { sub: 'DZY982', active: false };
+  const rename = async (id, username) => assert.strictEqual((await c.call('PUT', '/admin/users/' + id, { token: c.admin, body: { username } })).status, 200);
+  const rowB = () => ({ ...c.app.db.prepare('SELECT active, disabled_by_sso, fail_count, locked_until, dzy_sub FROM users WHERE id = ?').get(b) });
+  const sessionsB = () => c.app.db.prepare('SELECT COUNT(*) n FROM sessions WHERE who = ?').get('user:' + b).n;
+  const beforeB = rowB();
+  let ran = 0;
+  c.fp.onWho = async () => { ran++; await during({ c, b, rename }); };
+  try {
+    const r = await c.pwLogin();
+    assert.strictEqual(ran, 1);
+    assert.strictEqual(sessionsB(), 0, 'B 不能被登入'); assert.deepStrictEqual(rowB(), beforeB);
+    return { c, r };
+  } catch (e) { await c.done(); throw e; }                      // 沒關掉伺服器，測試程序會一直不結束
+}
+
+test('等管理系統回覆期間 A 改名、B 接手 A 的舊名稱（兩人密碼相同）→ 401，A 沒開回、B 沒被登入', async () => {
+  const { c, r } = await renameSetup(async ({ c, b, rename }) => { await rename(c.id, 'acc-old'); await rename(b, 'acc-x'); });
+  try {
+    await refused(c, r, '名稱換人');
+    assert.deepStrictEqual(c.row(), HELD);
+  } finally { await c.done(); }
+});
+
+test('等管理系統回覆期間 A 被鎖定、改名，B 接手舊名稱 → 401，A 沒開回、鎖定還在', async () => {
+  const { c, r } = await renameSetup(async ({ c, b, rename }) => {
+    for (let i = 0; i < 5; i++) await wrongLogin(c);
+    await rename(c.id, 'acc-old'); await rename(b, 'acc-x');
+  });
+  try {
+    await refused(c, r, '鎖定＋名稱換人');
+    assert.deepStrictEqual(c.row(), HELD);
+    assert.ok(lockRow(c).locked_until);
+  } finally { await c.done(); }
+});
+
+test('等管理系統回覆期間只有 A 改名、沒人接手舊名稱 → 401、不開回；用新名稱再登入就開回', async () => {
+  const { c, r } = await renameSetup(({ c, rename }) => rename(c.id, 'acc-old'));
+  try {
+    await refused(c, r, '只改名');
+    assert.deepStrictEqual(c.row(), HELD);
+    c.fp.onWho = null;
+    assert.strictEqual((await c.call('POST', '/login', { body: { account: 'acc-old', password: PASS.SEED_PASS_ACC_X } })).status, 200);
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+  } finally { await c.done(); }
+});
+
+test('對照：有密碼相同的 B、但查詢期間沒人改名 → A 照常開回登入', async () => {
+  const { c, r } = await renameSetup(async () => {});
+  try {
+    assert.strictEqual(r.status, 200, JSON.stringify(r));
+    assert.deepStrictEqual(c.row(), UNTOUCHED);
+    assert.strictEqual(c.sessions(), 1); assert.strictEqual(enableRows(c).length, 1);
+  } finally { await c.done(); }
 });
 
 test('停用同步停掉的帳號同時送兩次登入：都成功、只開回一次', async () => {
