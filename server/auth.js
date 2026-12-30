@@ -53,26 +53,6 @@ const ACCT_LOGIN_OFF_MSG = '會計請改從鼎兆元管理系統（財務部門 
 // ACCT_LOGIN_UNTIL 截止後（opts.acctLoginUntil＝截止時刻毫秒）：會計不能用密碼登入；admin 不受影響
 const acctLoginOff = (opts, role, now) => !!(opts && opts.acctLoginUntil && role === 'accountant' && now.getTime() >= opts.acctLoginUntil);
 
-// 密碼錯一次：連錯 5 次鎖 15 分
-function countFail(db, table, row, now) {
-  const fails = row.fail_count + 1;
-  if (fails >= 5) db.prepare(`UPDATE ${table} SET fail_count = 0, locked_until = ? WHERE id = ?`).run(new Date(now.getTime() + 15 * 60e3).toISOString(), row.id);
-  else db.prepare(`UPDATE ${table} SET fail_count = ? WHERE id = ?`).run(fails, row.id);
-}
-
-// 管理系統停用同步停掉的帳號（管理系統那邊可能已經重新啟用）：login() 看到停用就擋，所以要不要向管理系統問，得先在這裡核對密碼。
-// 密碼正確、開回後也真的能用密碼登入才回該帳號；其他情況回 null，交給 login() 照舊處理。密碼錯跟一般帳號一樣計次、鎖定。
-function ssoHeldUser(db, account, password, now, opts) {
-  if (typeof account !== 'string' || typeof password !== 'string' || !account || !password) return null;
-  const found = findAccount(db, account);
-  if (!found || found.kind !== 'user') return null;
-  const row = found.row;
-  if (row.active || !row.disabled_by_sso || !row.dzy_sub) return null;
-  if (row.locked_until && new Date(row.locked_until) > now) return null;
-  if (!verifyPassword(password, row.pass_hash)) { countFail(db, 'users', row, now); throw new ApiError('AUTH', '帳號或密碼錯誤'); }
-  return acctLoginOff(opts, row.role, now) ? null : row;
-}
-
 function login(db, account, password, now, opts) {
   now = now || new Date();
   if (typeof account !== 'string' || typeof password !== 'string' || !account || !password) throw new ApiError('BAD_INPUT', '請輸入帳號與密碼');
@@ -84,7 +64,9 @@ function login(db, account, password, now, opts) {
   if (row.locked_until && new Date(row.locked_until) > now) throw new ApiError('LOCKED', '密碼錯誤次數過多，已鎖定 15 分鐘，請稍後再試');
   if (!row.active || !verifyPassword(password, row.pass_hash)) {
     if (!row.active) throw new ApiError('AUTH', '帳號或密碼錯誤');
-    countFail(db, table, row, now);
+    const fails = row.fail_count + 1;
+    if (fails >= 5) db.prepare(`UPDATE ${table} SET fail_count = 0, locked_until = ? WHERE id = ?`).run(new Date(now.getTime() + 15 * 60e3).toISOString(), row.id);
+    else db.prepare(`UPDATE ${table} SET fail_count = ? WHERE id = ?`).run(fails, row.id);
     throw new ApiError('AUTH', '帳號或密碼錯誤');
   }
   if (kind === 'user' && acctLoginOff(opts, row.role, now)) throw new ApiError('FORBIDDEN', ACCT_LOGIN_OFF_MSG);   // 密碼對了才說（不洩漏帳號是否存在）
@@ -177,4 +159,4 @@ function canSeeSlip(p, slip, { storeOwn = true } = {}) {
   return false;
 }
 
-module.exports = { ssoHeldUser, ACCT_LOGIN_OFF_MSG, principalOf, authenticateServiceKey, changePassword, hashPassword, verifyPassword, login, authenticate, logout, switchBrand, requireRole, canSeeSlip, whoOf, sha256 };
+module.exports = { ACCT_LOGIN_OFF_MSG, principalOf, authenticateServiceKey, changePassword, hashPassword, verifyPassword, login, authenticate, logout, switchBrand, requireRole, canSeeSlip, whoOf, sha256 };

@@ -123,7 +123,6 @@ function makeApp(cfg, opts) {
   route('POST', /^\/login$/, null, async ({ req }) => {
     const raw = await readBody(req, 64 * 1024);
     const b = parseJson(raw);
-    await sso.restoreForPasswordLogin(db, dzy, b.account, b.password, now(), authOpts());
     const r = A.login(db, b.account, b.password, now(), authOpts());
     const p = r.principal;
     if (p.kind === 'user') await sso.checkPasswordLogin(db, dzy, p.id, A.sha256(r.token), now());
