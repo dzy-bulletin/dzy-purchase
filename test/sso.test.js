@@ -671,6 +671,126 @@ for (const [kind, label] of [['html', '不是 JSON'], ['shape', '欄位不符'],
   });
 }
 
+// ---------- 本機密碼的登入狀態也要向管理系統重查 ----------
+const whoCalls = (c) => c.fp.calls.filter((x) => x.action === 'svcPurchaseWho').length;
+const rawCalls = (c) => c.fp.calls.filter((x) => x.raw).length;
+const review = (c, token) => c.call('GET', '/review', { token });
+const sessRow = (c, token) => c.app.db.prepare('SELECT verified_at, tried_at FROM sessions WHERE token_hash = ?').get(crypto.createHash('sha256').update(token).digest('hex'));
+
+test('密碼登入後才在管理系統停用（沒有嵌入頁）→ 超過重查間隔的請求回 401、本機帳號停用、登入全部作廢', async () => {
+  const c = await boundSetup('DZY951');
+  try {
+    const tok = (await c.pwLogin()).data.token, other = (await c.pwLogin()).data.token;
+    assert.strictEqual((await review(c, tok)).status, 200);
+    c.off();
+    c.clock.add(86400e3);
+    const r = await review(c, tok);
+    assert.strictEqual(r.status, 401); assert.strictEqual(r.error, 'AUTH'); assert.strictEqual(r.message, '你的貨單帳號已停用，請洽 Eason');
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+    assert.strictEqual(c.sessions(), 0);
+    assert.strictEqual((await review(c, tok)).status, 401);
+    assert.strictEqual((await review(c, other)).status, 401);
+    assert.strictEqual(c.app.db.prepare("SELECT COUNT(*) n FROM audit WHERE action = 'sso_user_disable'").get().n, 1);
+  } finally { await c.done(); }
+});
+
+test('密碼登入狀態重查：5 分鐘內不打管理系統；過期後同時多個請求只查一次', async () => {
+  const c = await boundSetup('DZY952');
+  try {
+    const n = whoCalls(c);
+    const tok = (await c.pwLogin()).data.token;
+    assert.strictEqual(whoCalls(c), n + 1, '登入查一次');
+    for (let i = 0; i < 5; i++) { c.clock.add(50e3); assert.strictEqual((await review(c, tok)).status, 200); }      // 到 4 分 10 秒
+    assert.strictEqual(whoCalls(c), n + 1, '5 分鐘內不重查');
+    c.clock.add(2 * 60e3);
+    const rs = await Promise.all(Array.from({ length: 6 }, () => review(c, tok)));
+    assert.deepStrictEqual(rs.map((r) => r.status), [200, 200, 200, 200, 200, 200]);
+    assert.strictEqual(whoCalls(c), n + 2, '同時 6 個請求只查一次');
+    assert.strictEqual((await review(c, tok)).status, 200);
+    assert.strictEqual(whoCalls(c), n + 2);
+    // 只是沒有貨單核對權限：密碼登入本來就放行，重查也不踢
+    c.fp.person('DZY952', { allowed: false, token_after: 99 });
+    c.clock.add(6 * 60e3);
+    assert.strictEqual((await review(c, tok)).status, 200);
+    assert.strictEqual(whoCalls(c), n + 3);
+    assert.deepStrictEqual(c.row(), { active: 1, disabled_by_sso: 0 });
+  } finally { await c.done(); }
+});
+
+test('部署前就發出去的密碼登入狀態（沒有確認紀錄）：第一個請求就重查', async () => {
+  const c = await boundSetup('DZY953');
+  try {
+    const tok = (await c.pwLogin()).data.token;
+    c.app.db.prepare('UPDATE sessions SET verified_at = NULL, tried_at = NULL').run();
+    c.off();
+    assert.strictEqual((await review(c, tok)).status, 401);
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  } finally { await c.done(); }
+});
+
+for (const [mode, label] of [['down', '連不上'], ['html', '回的不是 JSON'], ['unauthorized', '服務金鑰被拒']]) {
+  test(`密碼登入狀態重查時管理系統${label} → 從上次確認起 30 分鐘內放行、之後 503，不刪登入、恢復後續用`, async () => {
+    const c = await boundSetup('DZY954');
+    const err = console.error; console.error = () => {};
+    const broken = (v) => { if (mode === 'down') c.fp.down = v; else c.fp.garbage = v ? mode : null; };
+    try {
+      const tok = (await c.pwLogin()).data.token;
+      c.off(); broken(true);
+      c.clock.add(6 * 60e3);
+      assert.strictEqual((await review(c, tok)).status, 200);
+      const tried = sessRow(c, tok).tried_at;
+      c.clock.add(10e3);
+      assert.strictEqual((await review(c, tok)).status, 200);
+      assert.strictEqual(sessRow(c, tok).tried_at, tried, '30 秒內不重試');
+      c.clock.add(25 * 60e3);                                       // 距上次確認 31 分
+      const r = await review(c, tok);
+      assert.strictEqual(r.status, 503); assert.strictEqual(r.message, '暫時連不上管理系統，請稍後再試');
+      assert.strictEqual(c.sessions(), 1);
+      assert.deepStrictEqual(c.row(), { active: 1, disabled_by_sso: 0 });
+      assert.strictEqual((await c.call('POST', '/logout', { token: tok })).status, 200, '登出不受影響');
+      assert.strictEqual(c.sessions(), 0);
+      // 管理系統掛掉時密碼登入照舊放行（本機備用入口），但這個登入一樣只能沿用 30 分鐘
+      const again = (await c.pwLogin()).data.token;
+      assert.strictEqual((await review(c, again)).status, 200);
+      c.clock.add(31 * 60e3);
+      assert.strictEqual((await review(c, again)).status, 503);
+      broken(false);
+      c.on();
+      c.clock.add(31e3);
+      assert.strictEqual((await review(c, again)).status, 200);
+    } finally { console.error = err; await c.done(); }
+  });
+}
+
+test('停用後在重查間隔內改密碼，拿到的新登入狀態下一個請求就重查（不能靠改密碼一直延後）', async () => {
+  const c = await boundSetup('DZY955');
+  try {
+    const tok = (await c.pwLogin()).data.token;
+    c.off();
+    const r = await c.call('POST', '/password', { token: tok, body: { old_password: PASS.SEED_PASS_ACC_X, new_password: 'pw-new-955' } });
+    assert.strictEqual(r.status, 200, JSON.stringify(r));
+    assert.strictEqual((await review(c, r.data.token)).status, 401);
+    assert.deepStrictEqual(c.row(), { active: 0, disabled_by_sso: 1 });
+  } finally { await c.done(); }
+});
+
+test('沒綁同仁編號的密碼登入狀態、門市登入：過多久都不問管理系統，管理系統掛掉也照常', async () => {
+  const c = await boundSetup('DZY956');
+  try {
+    const accM = await c.login('acc-m', PASS.SEED_PASS_ACC_M), adm = await c.login('admin', PASS.SEED_PASS_ADMIN), store = await c.login('X01', PASS.SEED_PASS_X01);
+    const n = rawCalls(c);
+    for (const down of [false, true]) {
+      c.fp.down = down;
+      c.clock.add(86400e3);
+      assert.strictEqual((await review(c, accM)).status, 200);
+      assert.strictEqual((await review(c, adm)).status, 200);
+      assert.strictEqual((await c.call('GET', '/slips?mine=1', { token: store })).status, 200);
+    }
+    assert.strictEqual(rawCalls(c), n);
+    assert.strictEqual(c.app.db.prepare('SELECT COUNT(*) n FROM sessions WHERE verified_at IS NOT NULL OR tried_at IS NOT NULL').get().n, 0);
+  } finally { c.fp.down = false; await c.done(); }
+});
+
 test('遷移 v14：沒有 disabled_by_sso 欄位的既有資料庫升級、重開不重跑；原本停用的帳號不會被當成管理系統停的', () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'v14mig-'));
   const raw = new DatabaseSync(path.join(dir, 'purchase.db'));
