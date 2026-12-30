@@ -8,7 +8,7 @@
 const crypto = require('crypto');
 const { ApiError } = require('./http-util');
 const { audit } = require('./db');
-const { sha256, principalOf, whoOf } = require('./auth');
+const { sha256, principalOf, whoOf, ssoHeldUser } = require('./auth');
 const { TICKET_RE, BUSINESS_CODES } = require('./dzy');
 
 const EMBED_MS = 12 * 3600e3;          // 嵌入 session 有效期
@@ -61,6 +61,22 @@ function disableBySso(db, sub) {
     db.prepare('UPDATE users SET active = 0, disabled_by_sso = 1 WHERE id = ?').run(u.id);
     audit(db, 'sso', 'sso_user_disable', null, { active: 1 }, { id: u.id, sub, active: 0 });
   });
+}
+
+// 管理系統停過的帳號開回來（呼叫端要先確認管理系統回的是在職）。查詢期間管理員可能手動停用或改綁，所以條件寫進 UPDATE。
+function enableBySso(db, id, sub) {
+  const done = db.prepare('UPDATE users SET active = 1, disabled_by_sso = 0 WHERE id = ? AND active = 0 AND disabled_by_sso = 1 AND dzy_sub = ?').run(id, sub).changes;
+  if (done) audit(db, 'sso', 'sso_user_enable', null, { active: 0 }, { id, sub, active: 1 });
+}
+
+// 停用同步停掉的帳號用本機密碼登入（login() 之前跑）：密碼對了才問管理系統，明確回在職（含沒有貨單核對權限）才開回。
+// 仍停用、連不上、回覆異常、被拒都不動，接著由 login() 照舊拒絕。沒先開過嵌入頁的人，不然重新啟用後永遠登不回來。
+async function restoreForPasswordLogin(db, dzy, account, password, nowDate, opts) {
+  if (!dzy.enabled()) return;
+  const u = ssoHeldUser(db, account, password, nowDate, opts);
+  if (!u) return;
+  const r = await dzy.who(u.dzy_sub);
+  if (r.kind === 'ok' || r.kind === 'denied') db.tx(() => enableBySso(db, u.id, u.dzy_sub));
 }
 
 // 綁了管理系統同仁編號、又設了本機密碼的帳號：停用當下沒有嵌入頁開著就收不到通知，所以密碼對了之後當場問一次。
@@ -177,8 +193,7 @@ function register(route, { db, dzy, now, readBody, parseJson }) {
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(id);
         audit(db, whoOf({ kind: 'user', id }), 'sso_user_create', null, null, { id, username, name: ident.name, sub: ident.sub, role: 'accountant' });
       } else if (!u.active) {                        // 管理系統停用過、現在恢復了
-        db.prepare('UPDATE users SET active = 1, disabled_by_sso = 0 WHERE id = ?').run(u.id);
-        audit(db, 'sso', 'sso_user_enable', null, { active: 0 }, { id: u.id, sub: ident.sub, active: 1 });
+        enableBySso(db, u.id, ident.sub);
         u = db.prepare('SELECT * FROM users WHERE id = ?').get(u.id);
       }
       const p = principalOf('user', u, db, null);
@@ -261,4 +276,4 @@ function makeResolver(db, dzy) {
   };
 }
 
-module.exports = { clientIp, RATE_MAX, register, makeResolver, makeLocalResolver, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
+module.exports = { clientIp, RATE_MAX, register, makeResolver, makeLocalResolver, restoreForPasswordLogin, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
