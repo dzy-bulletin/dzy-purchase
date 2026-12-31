@@ -370,5 +370,12 @@ var Common = (function () {
   function today() { return new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); }
   function showMsg(boxId, text, cls) { $(boxId).innerHTML = text ? '<div class="msg ' + (cls || 'info') + '" role="status">' + esc(text) + '</div>' : ''; }
 
-  return { NO_BRAND_MSG: NO_BRAND_MSG, hasNoBrand: hasNoBrand, isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg };
+  /* 門市下拉的固定順序（總部→品牌辦公室→央廚→各品牌門市由北到南）；回傳排好的副本、不動原陣列，沒列到的排最後。順序正本：dzy modules/staff-shared/unit-order.js */
+  var UNIT_ORDER = ['鼎兆元總部', '墨竹亭品牌辦公室', '小辛辣品牌辦公室', '中央廚房', '墨竹亭內湖瑞光', '墨竹亭台北六張犁', '墨竹亭新竹光復', '墨竹亭新竹金山', '墨竹亭台中文心', '墨竹亭台中美村', '麻的小辛辣新竹光復'];
+  function unitSort(list, nameOf) {
+    function rank(x) { var i = UNIT_ORDER.indexOf(nameOf(x)); return i < 0 ? UNIT_ORDER.length : i; }
+    return list.slice().sort(function (a, b) { return rank(a) - rank(b); });
+  }
+
+  return { NO_BRAND_MSG: NO_BRAND_MSG, hasNoBrand: hasNoBrand, isAdmin: isAdmin, adminBrand: adminBrand, workBrand: workBrand, qs: qs, get: get, send: send, gate: gate, syncNav: syncNav, setCounts: setCounts, download: download, monthNow: monthNow, today: today, showMsg: showMsg, unitSort: unitSort };
 })();

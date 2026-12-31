@@ -385,7 +385,7 @@ function renderList() {
     var names = [];
     LIST.forEach(function (s) { var n = s.store_name || s.store_id || ''; if (n && names.indexOf(n) < 0) names.push(n); });
     if (FILT.store && names.indexOf(FILT.store) < 0) FILT.store = '';
-    sel.innerHTML = '<option value="">全部門市</option>' + names.map(function (n) { return '<option' + (n === FILT.store ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
+    sel.innerHTML = '<option value="">全部門市</option>' + Common.unitSort(names, function (n) { return n; }).map(function (n) { return '<option' + (n === FILT.store ? ' selected' : '') + '>' + esc(n) + '</option>'; }).join('');
   }
   var q = FILT.q.trim().toLowerCase();
   var base = LIST.filter(function (s) { return (!FILT.store || (s.store_name || s.store_id || '') === FILT.store) && (!q || searchHit(s, q)); });
