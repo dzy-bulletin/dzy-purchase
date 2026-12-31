@@ -33,6 +33,7 @@ function makeApp(cfg, opts) {
   const pnlPush = createPnlPush({ db, cfg, now, fetchImpl: opts.fetchImpl, log: opts.log });
   const dzy = opts.dzy || dzyClient.create(cfg, { fetch: opts.dzyFetch });
   const resolveEmbed = sso.makeResolver(db, dzy);
+  const resolveLocal = sso.makeLocalResolver(db, dzy);
   const authOpts = () => ({ storeLoginOff: cfg.STORE_LOGIN_OFF, acctLoginUntil: cfg.ACCT_LOGIN_UNTIL });      // 每次現讀（測試會在執行中改 cfg）
 
   // ---------- 小工具 ----------
@@ -124,7 +125,7 @@ function makeApp(cfg, opts) {
     const b = parseJson(raw);
     const r = A.login(db, b.account, b.password, now(), authOpts());
     const p = r.principal;
-    if (p.kind === 'user') await sso.checkPasswordLogin(db, dzy, p.id);
+    if (p.kind === 'user') await sso.checkPasswordLogin(db, dzy, p.id, A.sha256(r.token), now());
     return { token: r.token, expires_at: r.expires_at, role: p.role, must_change_password: p.must_change_password, name: p.name, brand: p.brand_id, brand_id: p.brand_id, brands: p.brands, store_id: p.store_id, store: p.kind === 'store' ? { id: p.id, code: p.code, name: p.name } : null };
   });
   // 會計切換目前品牌（P4）：之後所有依品牌過濾的 API 都用這個品牌
@@ -507,6 +508,7 @@ function makeApp(cfg, opts) {
           } else {
             p = A.authenticate(db, req, now(), authOpts());
             if (p.embed) await resolveEmbed(p, now());          // 管理系統嵌入 session：超過 5 分鐘就向管理系統重查
+            else if (p.kind === 'user' && sub !== '/logout') await resolveLocal(p, now());   // 密碼登入、有綁同仁編號：同樣重查停用（登出一律放行）
             A.requireRole(p, ...r.roles);
           }
           if (p.must_change_password && sub !== '/password' && sub !== '/logout') throw new ApiError('PASSWORD_CHANGE_REQUIRED', '第一次登入請先設定你自己的密碼');

@@ -3,6 +3,7 @@
 //   POST /sso         {ticket}  兌換管理系統入場券 → 對到 users.dzy_sub（沒有就自動建會計帳號）→ 發 12 小時嵌入 session（回應形狀同 /login，另帶 embed:true）
 //   POST /sso/counts  {ticket}  首頁提醒用：兌換＋對帳號（不自動建、不發 session）→ {review, failed}
 //   makeResolver：嵌入 session 每 5 分鐘向管理系統重查；連不上最多從 verified_at 起沿用 30 分鐘，之後 503
+//   makeLocalResolver：本機密碼登入、帳號有綁同仁編號的 session 同樣每 5 分鐘重查，只認「已停用」；連不上的寬限同上
 // .env DZY_PLATFORM_URL／DZY_PURCHASE_SVC_KEY 沒設＝功能關閉，/sso、/sso/counts 一律 FORBIDDEN。
 const crypto = require('crypto');
 const { ApiError } = require('./http-util');
@@ -64,13 +65,59 @@ function disableBySso(db, sub) {
 
 // 綁了管理系統同仁編號、又設了本機密碼的帳號：停用當下沒有嵌入頁開著就收不到通知，所以密碼對了之後當場問一次。
 // 只在明確回「已停用」時擋；連不上／回覆異常照舊放行（管理系統掛掉時，管理員的本機備用入口不能跟著掛）。沒綁編號的帳號完全不問。
-async function checkPasswordLogin(db, dzy, userId) {
+// 查的結果記在剛發的 session 上（th），之後的重查由 makeLocalResolver 接手。
+async function checkPasswordLogin(db, dzy, userId, th, nowDate) {
   if (!dzy.enabled()) return;
   const u = db.prepare('SELECT dzy_sub FROM users WHERE id = ?').get(userId);
   if (!u || !u.dzy_sub) return;
-  if ((await dzy.who(u.dzy_sub)).kind !== 'inactive') return;
+  const r = await dzy.who(u.dzy_sub);
+  if (r.kind !== 'inactive') { markChecked(db, th, r, nowDate); return; }
   disableBySso(db, u.dzy_sub);                        // 連同剛剛發的 session 一起刪掉
   throw new ApiError('AUTH', '帳號或密碼錯誤');       // 與其他停用帳號同一句
+}
+
+// 密碼登入 session 的查詢紀錄：管理系統確認這個人在職（含沒有貨單核對權限）才更新 verified_at，其餘只記「試過了」
+function markChecked(db, th, r, nowDate) {
+  const iso = nowDate.toISOString();
+  if (r.kind === 'ok' || r.kind === 'denied') db.prepare('UPDATE sessions SET verified_at = ?, tried_at = ? WHERE token_hash = ?').run(iso, iso, th);
+  else db.prepare('UPDATE sessions SET tried_at = ? WHERE token_hash = ?').run(iso, th);
+}
+
+// 本機密碼登入的 session（principal 是 user、不是嵌入）：帳號有綁同仁編號就每 5 分鐘重查一次，停用的人不能靠舊登入繼續看。
+// 只認「已停用」。沒有貨單核對權限、管理系統登出全部裝置／改密碼，都不影響本機密碼登入（與登入當下的判斷一致）。
+// 停用時只收掉這個人的密碼登入（所有裝置），不改本機帳號：之後再登入由 checkPasswordLogin 判斷，重新啟用就登得進來。
+// 嵌入 session 不能一起刪：刪了它就沒機會自己重查、把帳號標成停用，管理系統斷線時密碼登入反而放行。
+// 查不到（連不上、回覆異常、被拒）：比照嵌入 session，從上次確認起最多沿用 30 分鐘、之後 503，不刪 session；
+// 從沒確認成功過的（登入時就查不到、部署前發的）從發出 session 起算。
+function makeLocalResolver(db, dzy) {
+  const inflight = new Map();
+  async function recheck(th, who, sub, nowDate) {
+    const r = await dzy.who(sub);
+    if (r.kind === 'inactive') { db.prepare('DELETE FROM sessions WHERE who = ? AND sub IS NULL').run(who); return r; }
+    if (r.kind === 'rejected') console.error('管理系統重查回覆異常（' + String(r.error) + '），暫當連不上處理');
+    markChecked(db, th, r, nowDate);
+    return r;
+  }
+  return async function resolve(p, nowDate) {
+    if (!dzy.enabled()) return;
+    const u = db.prepare('SELECT dzy_sub FROM users WHERE id = ?').get(p.id);
+    if (!u || !u.dzy_sub) return;
+    const th = p.token_hash;
+    const read = () => db.prepare('SELECT created_at, verified_at, tried_at FROM sessions WHERE token_hash = ?').get(th);
+    let row = read();
+    if (!row.verified_at || nowDate.getTime() - Date.parse(row.verified_at) > RECHECK_MS) {
+      // 上次嘗試失敗（tried_at 比 verified_at 新，或從沒成功過）就隔 30 秒再試
+      const failed = row.tried_at && (!row.verified_at || Date.parse(row.tried_at) > Date.parse(row.verified_at));
+      if (!failed || nowDate.getTime() - Date.parse(row.tried_at) >= RETRY_BACKOFF_MS) {
+        let pr = inflight.get(th);
+        if (!pr) { pr = recheck(th, whoOf(p), u.dzy_sub, nowDate).finally(() => inflight.delete(th)); inflight.set(th, pr); }
+        if ((await pr).kind === 'inactive') throw new ApiError('AUTH', MSG_DISABLED);
+      }
+      row = read();                                   // 等待期間 session 可能已被作廢（登出、停用、改角色）
+      if (!row) throw new ApiError('AUTH', '登入已過期，請重新登入');
+    }
+    if (nowDate.getTime() - Date.parse(row.verified_at || row.created_at) > STALE_OK_MS) throw new ApiError('UPSTREAM', MSG_DOWN);
+  };
 }
 
 // 這個本機帳號能不能從管理系統進來：啟用中，或當初是管理系統停用的（管理系統已回報恢復）
@@ -216,4 +263,4 @@ function makeResolver(db, dzy) {
   };
 }
 
-module.exports = { clientIp, RATE_MAX, register, makeResolver, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
+module.exports = { clientIp, RATE_MAX, register, makeResolver, makeLocalResolver, checkPasswordLogin, SSO_ONLY_HASH, EMBED_MS, RECHECK_MS, STALE_OK_MS, MSG_CHANGED, MSG_DOWN };
