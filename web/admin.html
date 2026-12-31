@@ -216,7 +216,7 @@ async function viewPnl() {
       '<div class="tblwrap"><table><thead><tr><th>門市</th><th>月份</th><th>狀態</th><th>原因</th><th></th></tr></thead><tbody>' +
       d.stuck.map(function (x) { return '<tr><td>' + esc(x.store_name) + '</td><td>' + esc(x.month) + '</td><td>' + (x.state === 'locked' ? '已定稿' : '被拒收') + '</td><td>' + esc(x.reason) + '</td><td class="n"><button class="sm" type="button" data-rs="' + x.store_id + '" data-rm="' + esc(x.month) + '">重推此店此月</button></td></tr>'; }).join('') + '</tbody></table></div>'
       : '<p class="muted">目前沒有卡住的店×月。</p>') +
-    '<div class="row" style="margin-top:.75rem"><select id="rtStore" aria-label="門市">' + (d.stores || []).map(function (x) { return '<option value="' + x.id + '">' + esc(x.name) + '</option>'; }).join('') + '</select> ' +
+    '<div class="row" style="margin-top:.75rem"><select id="rtStore" aria-label="門市">' + (Common.unitSort ? Common.unitSort(d.stores || [], function (x) { return x.name; }) : (d.stores || [])).map(function (x) { return '<option value="' + x.id + '"' + (x === d.stores[0] ? ' selected' : '') + '>' + esc(x.name) + '</option>'; }).join('') + '</select> ' +
     '<input id="rtMonth" type="month" aria-label="月份"> <button id="rtGo" type="button">重推此店此月</button></div><div id="rtmsg"></div></div>';
   async function retry(sid, month) {
     if (!sid || !month) { $('rtmsg').innerHTML = '<div class="msg err">請選門市與月份</div>'; return; }
