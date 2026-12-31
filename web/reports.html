@@ -88,7 +88,7 @@ function storeSel() {
   var list = STORES.slice();
   Object.keys(seenStores).forEach(function (id) { if (!list.some(function (s) { return String(s.id) === id; })) list.push({ id: id, name: seenStores[id] }); });
   if (!list.length) return '';
-  return '<label class="f">門市<select id="fStore"><option value="">全部門市</option>' + list.map(function (s) { return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(STATE.store) ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>';
+  return '<label class="f">門市<select id="fStore"><option value="">全部門市</option>' + (Common.unitSort ? Common.unitSort(list, function (s) { return s.name; }) : list).map(function (s) { return '<option value="' + esc(s.id) + '"' + (String(s.id) === String(STATE.store) ? ' selected' : '') + '>' + esc(s.name) + '</option>'; }).join('') + '</select></label>';
 }
 function bindFilters(reload) {
   if ($('fMonth')) $('fMonth').onchange = function () { STATE.month = this.value || Common.monthNow(); reload(); };
