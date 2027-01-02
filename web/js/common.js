@@ -213,9 +213,9 @@ var Common = (function () {
     };
   }
 
-  /* 操作教學連結：門市頁連 #store，其他頁連 #acc；新分頁開啟 */
+  /* 操作說明連結：門市頁連 #store，其他頁連 #acc；新分頁開啟 */
   function guideLink() {
-    return '<p class="guide-link" style="text-align:center;margin:1rem 0 0"><a href="guide.html#' + (window.PAGE_ROLE === 'store' ? 'store' : 'acc') + '" target="_blank" rel="noopener">第一次使用？看操作教學</a></p>';
+    return '<p class="guide-link" style="text-align:center;margin:1rem 0 0"><a href="guide.html#' + (window.PAGE_ROLE === 'store' ? 'store' : 'acc') + '" target="_blank" rel="noopener">第一次使用？看操作說明</a></p>';
   }
 
   /* 深色頂條（上傳頁、登入／改密碼畫面）：品牌 logo＋標題；上傳頁登入後多放改密碼／登出 */
