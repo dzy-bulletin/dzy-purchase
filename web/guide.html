@@ -4,119 +4,326 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="theme-color" content="#1b1917">
-<title>鼎兆元｜貨單辨識系統操作教學</title>
+<title>鼎兆元｜貨單辨識系統操作說明</title>
 <link rel="icon" type="image/png" sizes="32x32" href="img/favicon-32.png">
 <link rel="apple-touch-icon" href="img/icon-180.png">
-<meta name="description" content="貨單辨識系統操作教學：門市拍照上傳、會計核對入帳、管理者設定，一步一步看圖操作。">
-<link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Space+Mono:wght@400;700&family=Noto+Sans+TC:wght@400;500;700;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="css/style.css">
+<meta name="description" content="貨單辨識系統操作說明：門市拍照上傳、會計核對入帳、管理者設定。">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+TC:wght@400;500;700;900&display=swap">
 <style>
-  body{overflow-x:hidden}
-  .gh{display:flex;align-items:center;gap:.8rem;padding:.55rem 1rem;min-height:64px;background:var(--sidebar);color:#fff}
-  .gh .txt{display:inline-flex;align-items:center;justify-content:center;width:40px;height:40px;border-radius:11px;background:#1F4E8C;color:#fff;font-size:12px;font-weight:900;flex:none}
-  .gh .ttl{font-size:1.1rem;font-weight:900;letter-spacing:.02em}
-  .gh .sub{font-size:.78rem;color:#a89e94;font-weight:700}
-  .gwrap{max-width:760px;margin:0 auto;padding:1rem 1rem 4rem}
-  .tabs{display:flex;gap:.5rem;margin:.2rem 0 1rem}
-  .tabs button{flex:1;min-height:48px;padding:0 .4rem;font-size:1rem}
-  .tabs button[aria-selected=true]{background:var(--brand);color:var(--brand-ink);border-color:var(--brand)}
-  .panel[hidden]{display:none}
-  .panel>h2{font-size:1.15rem;margin:.2rem 0 .8rem}
-  .steps{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:.8rem}
-  .step{background:var(--surface);border:1px solid var(--line);border-radius:var(--card);box-shadow:var(--shadow);padding:.9rem}
-  .sh{display:flex;gap:.7rem;align-items:flex-start}
-  .sh b{flex:none;min-width:34px;height:34px;padding:0 .4rem;border-radius:17px;background:var(--brand);color:var(--brand-ink);display:inline-flex;align-items:center;justify-content:center;font-family:var(--mono);font-size:.9rem;font-weight:700}
-  .sh p{margin:0;font-weight:700;overflow-wrap:anywhere}
-  .note{margin:.6rem 0 0;font-size:.92rem;color:var(--sub);overflow-wrap:anywhere}
-  .figs{display:flex;flex-direction:column;gap:.6rem;margin-top:.7rem}
-  .figs:empty{display:none}
-  figure{margin:0;text-align:center}
-  figure img{max-width:100%;height:auto;border:1px solid var(--line);border-radius:var(--radius);cursor:zoom-in;display:block;margin:0 auto}
-  .store-fig img{max-width:280px}
-  #p-store figure img{max-width:min(100%,280px)}
-  .faq{margin-top:2rem}
-  .faq h2{font-size:1.15rem;margin-bottom:.6rem}
-  details{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);padding:0 .9rem;margin-bottom:.5rem}
-  summary{cursor:pointer;font-weight:800;min-height:48px;display:flex;align-items:center}
-  details p{margin:0 0 .8rem;color:var(--sub)}
-  #lb{position:fixed;inset:0;background:rgba(20,16,14,.88);z-index:100;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:auto}
-  #lb[hidden]{display:none}
-  #lb img{max-width:100%;max-height:100%;border-radius:8px;background:#fff}
-  #lbx{position:fixed;top:.6rem;right:.6rem;min-width:48px;min-height:48px;background:#fff}
+/* 操作說明共用樣式（2027-01-02 主管：所有操作說明都照匯款清單的風格）。
+   範本＝dzy assets/guides/remit-guide.html；只給獨立開啟的說明頁用，系統畫面不載入。 */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#161512);--ink:light-dark(#1c1a16,#f4f1ea);--mut:light-dark(#635e54,#b3ada0);--line:light-dark(#e2ded5,#3a372f);--hero:light-dark(#ffd54a,#f0c437);--card:light-dark(#fff,#211f1a);--soft:light-dark(#f6f3ec,#211f1a);--btn:#0b63ce;--blue:light-dark(#0b5bbf,#82b8ff);--red:light-dark(#c8201c,#ff8f86)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.7 "Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+.band{padding:clamp(32px,5vw,60px) max(5vw,18px)}
+.in{max-width:1080px;margin:auto}
+a{color:var(--blue)}
+:focus-visible{outline:3px solid var(--blue);outline-offset:3px}
+h1{font-size:clamp(34px,6vw,52px);line-height:1.15;font-weight:900;margin:0 0 12px;text-wrap:balance}
+h2{font-size:clamp(26px,4vw,34px);line-height:1.25;font-weight:900;margin:0 0 20px}
+p{margin:0 0 12px}
+.hero{background:var(--hero);color:#1c1a16}
+.hero p{font-size:18px;max-width:34em}.hero a{color:inherit;font-weight:700}
+.k{display:inline-block;background:var(--btn);color:#fff;border-radius:7px;padding:1px 10px;font-weight:700;font-size:.92em;white-space:nowrap}
+
+/* 三格圖 */
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:18px;list-style:none;margin:28px 0 0;padding:0}
+.three li{background:var(--card);color:var(--ink);border-radius:18px;padding:20px;display:flex;flex-direction:column}
+.three h3{font-size:22px;line-height:1.35;margin:16px 0 4px;font-weight:900}
+.three p{font-size:16px;margin:0}
+.pic{height:176px;border-radius:12px;background:var(--soft);display:grid;place-items:center;padding:14px;position:relative;overflow:hidden}
+.pic svg{width:100%;height:100%}
+.slip{width:100%;max-width:236px;background:var(--card);border:1px solid var(--line);border-radius:10px;padding:12px 14px;line-height:1.5;font-size:14px;box-shadow:0 3px 0 var(--line)}
+.slip b{display:block;font-size:16px}.slip .amt{font-size:25px;font-weight:900;line-height:1.35}
+.slip span{color:var(--mut)}
+.slip .k{display:block;text-align:center;color:#fff;font-size:15px;padding:6px;margin-top:10px}
+.stamp{position:absolute;right:16px;top:16px;border:3px solid var(--red);color:var(--red);border-radius:8px;padding:0 9px;font-weight:900;font-size:20px;transform:rotate(-9deg);background:var(--card)}
+
+/* 三個提醒 */
+.care{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:28px;margin:0;padding:0;list-style:none}
+.care b{display:block;font-size:20px;line-height:1.4;color:var(--red);margin-bottom:6px}
+
+/* 展開列 */
+.head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:4px 20px;margin-bottom:12px}.head h2{margin:0}
+button{font:inherit;font-size:16px;font-weight:700;color:var(--blue);background:none;border:0;min-height:44px;padding:0 4px;cursor:pointer}
+details{border-top:1px solid var(--line)}details:last-of-type{border-bottom:1px solid var(--line)}
+summary{display:flex;justify-content:space-between;align-items:center;gap:16px;min-height:64px;padding:12px 4px;font-size:20px;font-weight:700;line-height:1.4;cursor:pointer;list-style:none}
+summary::-webkit-details-marker{display:none}
+summary::after{content:"";flex:none;width:11px;height:11px;border:solid var(--mut);border-width:0 3px 3px 0;transform:translateY(-3px) rotate(45deg);margin-right:8px}
+[open]>summary::after{transform:translateY(3px) rotate(225deg)}
+summary:hover{color:var(--blue)}
+.body{padding:2px 4px 26px;max-width:46em}
+.body ol{list-style:none;counter-reset:n;margin:0 0 14px;padding:0}
+.body ol li{counter-increment:n;display:block;position:relative;padding:3px 0 9px 46px}
+.body ol li::before{content:counter(n);position:absolute;left:0;top:3px;width:30px;height:30px;border-radius:50%;background:var(--hero);color:#1c1a16;display:grid;place-items:center;font-weight:900;font-size:16px}
+.body ul{margin:0 0 14px;padding-left:1.2em}.body li{margin:0}.body ul li{margin-bottom:6px}
+.body h3{font-size:18px;margin:20px 0 6px}
+.warn{background:var(--soft);border-radius:12px;padding:12px 16px;margin:0 0 12px}.warn b{color:var(--red)}
+dl{margin:0;display:grid;grid-template-columns:minmax(0,15em) minmax(0,1fr)}
+dt,dd{margin:0;padding:11px 0;border-top:1px solid var(--line)}dt{font-weight:700;padding-right:20px}
+dl>dt:first-child,dl>dt:first-child+dd{border:0}
+.wide{max-width:none}
+footer{color:var(--mut);font-size:15px;background:var(--soft)}
+@media(max-width:820px){.three{grid-template-columns:minmax(0,1fr);gap:12px}.three li{display:grid;grid-template-columns:minmax(0,45%) minmax(0,1fr);column-gap:18px;align-content:center;padding:14px}.three .pic{grid-row:1/3;height:168px;padding:8px}.three h3{align-self:end;margin:0 0 4px}.care{grid-template-columns:minmax(0,1fr);gap:20px}}
+@media(max-width:560px){.three li{display:flex}.three h3{align-self:start;margin-top:12px}.three .pic{width:100%}dl{grid-template-columns:minmax(0,1fr)}dt{padding-bottom:0}dd{border:0;padding-top:2px}}
+
+/* 截圖：放在展開段的步驟下面 */
+figure{margin:14px 0 18px}figure img{display:block;max-width:100%;height:auto;border:1px solid var(--line);border-radius:12px}
+figcaption{color:var(--mut);font-size:15px;margin-top:6px}
+.scroll{overflow-x:auto}.body table{border-collapse:collapse;width:100%;font-size:16px}.body th,.body td{text-align:left;vertical-align:top;padding:9px 12px 9px 0;border-top:1px solid var(--line)}
+@media print{summary::after,button{display:none}}
+/* 兩層展開列：裡面那層字小一點 */
+.body details summary{font-size:18px;min-height:54px}.body .body{padding-left:4px;padding-right:4px}
 </style>
 </head>
 <body>
-<header class="gh"><span class="txt">鼎兆元</span><div><div class="ttl">貨單辨識系統操作教學</div><div class="sub">選你的身分，照著做就好</div></div></header>
-<main class="gwrap">
-  <div class="tabs" role="tablist" aria-label="身分">
-    <button type="button" role="tab" data-tab="store" id="t-store">門市</button>
-    <button type="button" role="tab" data-tab="acc" id="t-acc">會計</button>
-    <button type="button" role="tab" data-tab="admin" id="t-admin">管理者</button>
-  </div>
-<section id="p-store" class="panel" hidden><h2>門市：拍貨單上傳</h2><ol class="steps">
-<li class="step"><div class="sh"><b>1</b><p>用手機打開網址，再加到主畫面，之後像 App 一樣一點就開。</p></div><p class="note">iPhone：用 Safari 打開，按下方「分享」，選「加入主畫面」。<br>Android：用 Chrome 打開，按右上角選單，選「加到主畫面」。</p><div class="figs"><figure><img src="img/guide/store-1-login.jpg" alt="門市登入畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>2</b><p>登入：帳號輸入門市代號，密碼輸入預設密碼 000000。</p></div><p class="note">門市代號：CF、MDGF、MZTGF、MZTJS、MZTLZL。大小寫都可以。</p><div class="figs"><figure><img src="img/guide/store-2-login-filled.jpg" alt="填好門市代號與密碼" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>2-1</b><p>第一次登入會要求設定自己的新密碼，至少 6 個字。設好就能用了。</p></div><div class="figs"><figure><img src="img/guide/store-3-force-change.jpg" alt="第一次登入設定新密碼" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>3</b><p>收到貨後，先選廠商。</p></div><p class="note">找不到廠商，就選最下面的「找不到，手動輸入」。</p><div class="figs"><figure><img src="img/guide/store-4-main.jpg" alt="選廠商畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>3-1</b><p>選「找不到，手動輸入」時，自己打廠商名稱。</p></div><div class="figs"><figure><img src="img/guide/store-6-manual.jpg" alt="手動輸入廠商名稱" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>3-2</b><p>按「拍照」拍貨單。長單可以拍好幾張，會算同一張貨單。拍好按「送出這張貨單」。</p></div><p class="note">照片要拍清楚、四個角都拍到、手指不要擋住。</p><div class="figs"><figure><img src="img/guide/store-5-photos.jpg" alt="已選兩張照片，準備送出" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>4</b><p>沒有網路也沒關係。照片會先存在手機，畫面會寫「N 張待送」。</p></div><p class="note">手機一有網路，會自己補傳，不用重拍。</p><div class="figs"><figure><img src="img/guide/store-7-offline.jpg" alt="離線時顯示一張待送" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>4-1</b><p>傳好之後，畫面會寫「已送出」。</p></div><div class="figs"><figure><img src="img/guide/store-8-sent.jpg" alt="已送出一張貨單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>5</b><p>在「我的上傳」看每張貨單的狀態。</p></div><p class="note"><b>辨識中</b>：電腦正在讀，約 1 到 3 分鐘。<br><b>待核對</b>：等會計核對。<br><b>已入帳</b>：完成了。<br><b>退回重拍</b>：照紅字寫的原因，重拍一次再送。</p><div class="figs"><figure><img src="img/guide/store-9-status.jpg" alt="我的上傳狀態清單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>6</b><p>要改密碼：按右上角「改密碼」。</p></div><p class="note">忘記密碼，請找管理者幫你重設。重設後密碼是 000000，登入後再改成自己的。</p><div class="figs"><figure><img src="img/guide/store-10-chpw.jpg" alt="改密碼畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-</ol></section>
-<section id="p-acc" class="panel" hidden><h2>會計：核對與入帳</h2><ol class="steps">
-<li class="step"><div class="sh"><b>1</b><p>登入：帳號加預設密碼 000000，第一次登入要改成自己的密碼。</p></div><p class="note">管兩個品牌的人，登入後在側欄最上方切換品牌。</p><div class="figs"><figure><img src="img/guide/acc-1-login.jpg" alt="會計登入畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>2</b><p>把滑鼠移到畫面最左邊，側欄會展開。分三區：核對、報表、設定。</p></div><p class="note">側欄數字是各狀態的張數。</p><div class="figs"><figure><img src="img/guide/acc-2-sidebar.jpg" alt="展開的側欄" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>3</b><p>核對頁分三欄。左邊選貨單，中間看照片，右邊是品項卡片。</p></div><p class="note">照片可以按「放大」「縮小」，或按「符合視窗」。</p><div class="figs"><figure><img src="img/guide/acc-3-review.jpg" alt="核對頁三欄畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>4</b><p>看顏色。<b>紅色</b>是一定要處理，不處理不能入帳。<b>黃色</b>是提醒，看一下就好。</p></div><p class="note">紅字會用白話寫原因。常見修法：<br>1. 缺單價：照照片把單價補上。<br>2. 數量乘單價不等於金額：改成正確的數字。<br>3. 多讀了「合計」「稅額」這種列：按該列右上角的 ✕ 刪掉。</p><div class="figs"><figure><img src="img/guide/acc-4-flags.jpg" alt="紅色與黃色的品項卡片" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/acc-5-fix.jpg" alt="多讀的合計列" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>5</b><p>統一品名：在欄位輸入關鍵字搜尋，或直接按「建議」的品名。</p></div><p class="note">找不到的品名，入帳時會自動建立，之後再補分類（見設定）。</p>XX<p>稅額：如果這家廠商的品項金額本來就含稅，請勾「品項金額已含稅」。</p></div><p class="note">勾過一次，系統會記住這家廠商，下次自動帶出。</p><div class="figs"><figure><img src="img/guide/acc-7-tax.jpg" alt="稅額與已含稅勾選" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>7</b><p>每一列核對好就勾「確認」。全部勾好、沒有紅色，就能按「入帳」。</p></div><p class="note">如果有新的廠商或品項，入帳前會跳出視窗請你確認。</p><div class="figs"><figure><img src="img/guide/acc-8-confirm.jpg" alt="全部勾好後，入帳按鈕亮起" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>8</b><p>處理特殊狀況。</p></div><p class="note"><b>退回重拍</b>：照片不清楚時按它，寫上原因，門市會看到。<br><b>取消入帳</b>：到「已入帳」選那張，按「取消入帳」，就會回到待核對。<br><b>辨識失敗</b>：按「重新辨識」再讀一次，或自己手動補。</p><div class="figs"><figure><img src="img/guide/acc-10-returned.jpg" alt="退回的貨單" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/acc-9-confirmed.jpg" alt="已入帳的貨單" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/acc-11-failed.jpg" alt="辨識失敗的貨單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>9</b><p>報表：左側「報表」有四頁。</p></div><p class="note"><b>食材成本</b>：這個月進貨花多少。<br><b>單價走勢</b>：同一品項的價格變化。<br><b>每日進貨</b>：每天進了多少。<br><b>價格變動提醒</b>：▲ 是漲、▼ 是跌。<br>食材成本頁右上角可以「下載會計格式 Excel」。</p><div class="figs"><figure><img src="img/guide/rep-1-cost.jpg" alt="食材成本" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/rep-2-price.jpg" alt="單價走勢" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/rep-3-daily.jpg" alt="每日進貨" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/rep-4-alerts.jpg" alt="價格變動提醒" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>10</b><p>設定：補品項分類、看廠商。</p></div><p class="note">自動建立的品項會標「待補分類」，請補上類別和統一單位。廠商頁可以看廠商名單。</p><div class="figs"><figure><img src="img/guide/set-1-items.jpg" alt="品項待補分類" loading="lazy" tabindex="0" role="button"></figure><figure><img src="img/guide/set-2-vendors.jpg" alt="廠商清單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-</ol></section>
-<section id="p-admin" class="panel" hidden><h2>管理者：帳號與設定</h2><ol class="steps">
-<li class="step"><div class="sh"><b>1</b><p>「門市」頁：新增門市、改名稱、重設門市密碼、停用門市。</p></div><p class="note">要重設密碼：按該門市的「編輯」，在密碼欄填 000000，再存檔。門市下次登入會被要求改成自己的密碼。</p><div class="figs"><figure><img src="img/guide/adm-1-stores.jpg" alt="門市清單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>2</b><p>「帳號」頁：新增會計或管理者帳號、重設密碼、停用帳號。</p></div><p class="note">一個會計要管兩個品牌，就在帳號裡把兩個品牌都勾起來，他登入後就能切換。</p><div class="figs"><figure><img src="img/guide/adm-2-users.jpg" alt="帳號清單" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>3</b><p>「損益對照」頁：設定每家廠商、每個類別，要記到損益系統的哪個科目。</p></div><p class="note">沒對到科目的金額，會列在下面的「待補對照」，補好才會送出。如果有月份被拒收或已定稿，處理好之後用「重推此店此月」再送一次。</p><div class="figs"><figure><img src="img/guide/adm-3-pnl.jpg" alt="損益對照畫面" loading="lazy" tabindex="0" role="button"></figure></div></li>
-<li class="step"><div class="sh"><b>4</b><p>健康狀態燈號：綠燈是正常，黃燈是提醒，紅燈要馬上處理。</p></div><p class="note"><b>紅燈</b>：辨識服務沒回應、貨單排隊超過 30 分鐘、備份超過 26 小時沒成功、損益推送失敗超過 1 小時。<br><b>黃燈</b>：有待補對照的金額、有辨識失敗的貨單、損益推送未設定或被拒收。<br>紅燈請聯絡資訊部。</p><div class="figs"><figure><img src="img/guide/adm-3-pnl.jpg" alt="損益對照與待補對照" loading="lazy" tabindex="0" role="button"></figure></div></li>
-</ol></section>
-<section id="faq" class="faq"><h2>常見問題</h2>
-<details><summary>登不進去怎麼辦？</summary><p>先確認帳號對不對（門市要用門市代號）。預設密碼是 000000，改過就要用自己改的新密碼。密碼連續輸錯會暫時鎖住，請等一下再試，或找管理者重設。</p></details>
-<details><summary>拍完照，辨識要多久？</summary><p>約 1 到 3 分鐘。狀態會從「辨識中」變成「待核對」，不用重複上傳。</p></details>
-<details><summary>單子一直是紅色，不能入帳？</summary><p>看紅字白話說明。最常見是缺單價、數量乘單價不等於金額、或多讀了「合計」「稅額」列。修好之後紅色就會消失。</p></details>
-<details><summary>門市看不到某家廠商？</summary><p>先選「找不到，手動輸入」直接打名稱。會計入帳時，系統會自動建立這家廠商，下次就選得到。</p></details>
-<details><summary>價格變動提醒是什麼意思？</summary><p>入帳時，系統會拿同一品項跟上一次進貨的單價比。▲ 代表變貴，▼ 代表變便宜，幫你發現漲價。不是錯誤，看一下就好。</p></details>
-</section>
+<header class="band hero"><div class="in">
+<h1>拍清楚送出，會計核對完才入帳</h1>
+<p>門市用手機拍廠商貨單，電腦先讀一遍，會計打勾確認後入帳。門市打開<a href="upload.html" target="_blank" rel="noopener">貨單上傳頁</a>；會計從 <a href="https://dzy.mozhuting.com/" target="_blank" rel="noopener">dzy.mozhuting.com</a> 的「財務部門」→「貨單核對」進入。</p>
+<ol class="three">
+<li><div class="pic"><div class="slip"><b>示範食品行</b><span>照片 2 張</span><div class="amt">貨單</div><div class="k">送出這張貨單</div></div></div>
+<h3>1. 門市拍照送出</h3><p>選廠商、拍貨單、按送出。</p></li>
+<li><div class="pic"><svg viewBox="0 0 220 150" role="img" aria-label="左邊貨單照片，右邊打勾的品項"><rect x="14" y="14" width="78" height="122" rx="6" fill="#fff" stroke="#1c1a16" stroke-opacity=".25"/><path d="M26 34h54M26 52h54M26 68h54M26 84h54" stroke="#1c1a16" stroke-opacity=".3" stroke-width="5"/><path d="M52 114h28" stroke="#1c1a16" stroke-width="7"/><g fill="#0b63ce"><rect x="112" y="24" width="26" height="26" rx="6"/><rect x="112" y="62" width="26" height="26" rx="6"/><rect x="112" y="100" width="26" height="26" rx="6"/></g><path d="M118 37l5 6 10-11M118 75l5 6 10-11M118 113l5 6 10-11" fill="none" stroke="#fff" stroke-width="4"/><path d="M148 37h60M148 75h60M148 113h60" stroke="#8b867a" stroke-width="7"/></svg></div>
+<h3>2. 會計對照片打勾</h3><p>一列一列對，讀錯的改掉。</p></li>
+<li><div class="pic"><div class="slip"><b>示範食品行</b><div class="amt">1,050</div><div class="k">入帳</div></div><span class="stamp">已入帳</span></div>
+<h3>3. 按「入帳」</h3><p>成本、價格提醒、損益跟著更新。</p></li>
+</ol>
+</div></header>
+
+<main>
+<section class="band"><div class="in">
+<h2>只要記住三件事</h2>
+<ul class="care">
+<li><b>紅字沒對上，「入帳」還是按得下去</b>數量×單價、加總對不起來只會提醒。按下去前一定對照照片，成本與損益以各列金額為準。</li>
+<li><b>統一品名要從清單點選</b>只打字、沒點選，那些字不會存下來。</li>
+<li><b>看到「還沒送出」，不用重拍</b>照片存在這支手機。網頁開著（或之後再打開），有網路就會自動補傳。</li>
+</ul>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in" id="tasks">
+<div class="head"><h2>你現在要做什麼？</h2><button id="all" type="button">全部展開</button></div>
+
+<details id="store" open><summary>門市：我要拍貨單上傳</summary><div class="body">
+
+<details open><summary>第一次用，怎麼登入</summary><div class="body"><ol>
+<li>用手機打開<a href="upload.html" target="_blank" rel="noopener">貨單上傳頁</a>，再加到主畫面，之後像 App 一樣一點就開。</li>
+<li>「門市代號」輸入你們店的代號，密碼輸入預設密碼 000000，按 <span class="k">登入</span>。</li>
+<li>第一次登入要設定自己的新密碼（至少 6 個字），按 <span class="k">設定密碼並進入</span>。</li>
+</ol>
+<ul><li><b>iPhone：</b>用 Safari 打開，按下方「分享」，選「加入主畫面」。</li>
+<li><b>Android：</b>用 Chrome 打開，按右上角選單，選「加到主畫面」。</li>
+<li><b>門市代號：</b>CF、MDGF、MZTGF、MZTJS、MZTLZL。大小寫都可以。</li></ul></div></details>
+
+<details><summary>收到貨，拍貨單送出</summary><div class="body"><ol>
+<li>選廠商。找不到就選最下面的「（找不到，手動輸入）」，自己打廠商名稱。</li>
+<li>按 <span class="k">拍照</span>（或「從相簿選」）。長單可以拍好幾張，會算同一張貨單，最多 6 張。</li>
+<li>照片要拍清楚、四個角都拍到、手指不要擋住。</li>
+<li>按 <span class="k">送出這張貨單</span>。</li>
+<li>看到「上傳成功」，按 <span class="k">好，繼續拍下一張</span>。</li>
+</ol>
+<p>兩張不同的貨單要分開送。拍壞的照片，送出前按縮圖右上角的「✕」刪掉。</p>
+</div></details>
+
+<details><summary>沒網路，或出現「還沒送出」「上傳失敗」</summary><div class="body"><ul>
+<li><b>沒網路也沒關係：</b>照片會先存在手機，畫面上方寫「N 張待送」。</li>
+<li>手機一有網路會自己補傳，不用重拍。網頁要開著，關掉了就再打開一次。</li>
+<li>想馬上送，按 <span class="k">立即補傳</span> 或「立即重試」。</li>
+<li><b>「上傳失敗」：</b>這張貨單沒有送出。重新拍照再送一次；一直失敗請找管理者。</li>
+<li><b>「被伺服器拒絕」：</b>不會自己重送。看括號裡的原因，按「立即補傳」再試，還是不行找管理者。</li></ul></div></details>
+
+<details><summary>看貨單到哪了，或被退回重拍</summary><div class="body"><ol>
+<li>看「我的上傳」。平常只列今天和昨天，按「看更多」看最近 30 天。</li>
+<li>要更新狀態，按 <span class="k">重新整理</span>。</li>
+<li>看到「退回重拍」，照紅字寫的原因，重拍一次再送。</li>
+</ol>
+<dl><dt>已送出、排隊中</dt><dd>等電腦讀。</dd>
+<dt>辨識中</dt><dd>電腦正在讀，約 1 到 3 分鐘。不用重複上傳。</dd>
+<dt>待核對</dt><dd>等會計核對。</dd>
+<dt>已入帳</dt><dd>完成了。</dd>
+<dt>辨識失敗</dt><dd>電腦沒讀出來，由會計處理。</dd>
+<dt>退回重拍</dt><dd>要重拍再送。</dd></dl>
+<p style="margin-top:14px">點左邊的小圖，可以看那張貨單的照片。</p>
+</div></details>
+
+<details><summary>改密碼、忘記密碼</summary><div class="body"><ol>
+<li>按右上角 <span class="k">改密碼</span>。</li>
+<li>輸入舊密碼，再輸入兩次新密碼（至少 6 個字，不可與舊密碼相同）。</li>
+<li>按 <span class="k">儲存新密碼</span>。</li>
+</ol>
+<p><b>忘記密碼：</b>請找管理者重設。重設後密碼是 000000，登入後再改成自己的。</p>
+<p class="warn"><b>密碼連錯 5 次會鎖 15 分鐘：</b>等一下再試，或找管理者重設。</p></div></details>
+</div></details>
+
+<details id="acc"><summary>會計：我要核對與入帳</summary><div class="body">
+
+<details open><summary>從哪裡進去、畫面在哪</summary><div class="body"><ol>
+<li>登入 <a href="https://dzy.mozhuting.com/" target="_blank" rel="noopener">管理系統</a>，點「財務部門」→「貨單核對」，會自動登入。</li>
+<li>用上方分頁切換：待核對、已入帳、辨識失敗、價格提醒、單價走勢、食材成本、每日進貨、品項廠商。退回的單在「待核對」裡切到「退回」。</li>
+<li>管兩個品牌的人，用上面的「目前品牌」切換。</li>
+</ol>
+<p>「待核對」「辨識失敗」旁的數字是張數。</p>
+<h3>用貨單系統網址登入的（例如管理員）</h3>
+<ul><li>帳號加預設密碼 000000，第一次登入要改成自己的密碼。</li>
+<li>項目在左邊側欄，滑鼠移到畫面最左邊會展開，分「核對、報表、設定」三區。品牌在側欄最上方切換。</li>
+<li>看到「會計請改從鼎兆元管理系統（財務部門 → 貨單核對）進入」，就照上面第 1 步。</li></ul></div></details>
+
+<details><summary>核對一張貨單，然後入帳</summary><div class="body"><ol>
+<li>左邊清單選一張。可以用門市、搜尋或上面的顏色篩選。</li>
+<li>中間看照片：「放大＋」「縮小－」「符合視窗」；多張按「第1張」「第2張」。</li>
+<li>右邊對照廠商、日期、總額和每一列品項，讀錯的改掉。</li>
+<li>每一列對好就打勾（✓）。</li>
+<li>按 <span class="k">入帳</span>。</li>
+</ol>
+<ul><li><b>按得下「入帳」的條件：</b>每一列都打勾；數量、單價、金額都填了而且大於 0；總額有填；至少一列。日期沒填，不能儲存也不能入帳。</li>
+<li><b>還沒對完：</b>按「儲存」。</li>
+<li><b>有新的廠商或品項：</b>入帳前會跳出「將自動建立…」請你確認。</li>
+<li>每一張都要會計打勾才入帳。</li></ul>
+</div></details>
+
+<details><summary>紅色、黃色怎麼處理</summary><div class="body">
+<p class="warn"><b>紅色有兩種。</b>沒填（數量、單價、金額、總額）：不能入帳，一定要補。對不起來（數量×單價≠金額、加總≠總額）：按「入帳」時會再問一次，對照照片沒錯仍可入帳。</p>
+<p class="warn"><b>黃色</b>是提醒，看一下就好。紅字會用白話寫原因。</p>
+<h3>常見修法</h3>
+<ul><li><b>缺單價：</b>照照片把單價補上。</li>
+<li><b>數量×單價不等於金額：</b>改成正確的數字。</li>
+<li><b>多讀了「合計」「稅額」這種列：</b>按那一列最右邊的「×」刪掉（滑鼠移到那一列才出現）。</li>
+<li><b>少讀一列：</b>按「＋ 新增一列」。</li>
+<li>列很多時，按「只看有問題的」。</li></ul>
+<p>比金額時會四捨五入：單上是整數，算出來的數四捨五入到整數再比；單上有小數，比到小數 2 位。</p>
+</div></details>
+
+<details><summary>統一品名、含稅</summary><div class="body"><ol>
+<li>在「統一品名」打關鍵字，從清單點選；或直接按「建議」的品名。</li>
+<li>清單沒有，按「＋ 新增品項」，填品名、類別、統一單位，按 <span class="k">建立並選用</span>。</li>
+<li>廠商的品項金額本來就含稅時，勾「品項金額已含稅」。</li>
+</ol>
+<ul><li>打了字沒點選，按「入帳」或「儲存」會跳出「有 N 列統一品名還沒選定」。按 <span class="k">回去選</span>；按「照樣入帳」「照樣儲存」，打的字不會存。</li>
+<li>沒選品名的列，入帳時會用單上品名自動建立，之後到「品項」補分類。合計、小計、稅額、運費這類字樣，以及純數字、只有一個字的，不會自動建立。</li>
+<li>沒勾含稅：各列加總＋稅額＝總額。勾了含稅：各列加總＝總額。</li>
+<li>勾好含稅並入帳後，系統會記住這家廠商，下次自動帶出。</li></ul></div></details>
+
+<details><summary>退回、取消入帳、辨識失敗</summary><div class="body"><ul>
+<li><b>照片不清楚：</b>按「退回重拍」，寫上原因，門市會看到。退回後要改，先按「重新開放（回到待核對）」。</li>
+<li><b>已入帳要改：</b>到「已入帳」選那張，按「取消入帳」，填原因（必填），就回到待核對。</li>
+<li><b>辨識失敗：</b>按「重新辨識」再讀一次，或自己手動補，再按「儲存」。</li></ul>
+<p class="warn"><b>重新辨識會蓋掉手動打的內容。</b></p>
+<p class="warn"><b>取消入帳會連動：</b>這張產生的價格提醒會撤銷，該店該月的損益金額會重送。損益那個月已定稿的話不會自動改，要解除定稿或手動調整。</p></div></details>
+
+<details><summary>看報表、下載 Excel</summary><div class="body">
+<dl><dt>食材成本</dt><dd>這個月進貨花多少（含稅）。</dd>
+<dt>單價走勢</dt><dd>同一品項最近 6 個月的價格變化。</dd>
+<dt>每日進貨</dt><dd>每天進了什麼、多少錢。</dd>
+<dt>價格提醒</dt><dd>▲ 是漲、▼ 是跌。不是錯誤，看一下就好。</dd></dl>
+<p style="margin-top:14px">報表只算已入帳的貨單。要給會計用的檔案，在「食材成本」按 <span class="k">下載會計格式 Excel</span>。</p></div></details>
+
+<details><summary>補品項分類、看廠商</summary><div class="body"><ol>
+<li>打開「品項廠商」的「品項」。標「自動建立・待補分類」的排在前面。</li>
+<li>按「編輯」，補上類別和統一單位，按「儲存」。</li>
+<li>單上單位和統一單位不同（例如箱和斤），按「單位換算」設定。要先有統一單位才能按。</li>
+</ol>
+<p>「廠商」可以看廠商名單，也能新增和編輯。「損益對照」在下面「管理者」那一段，會計也可以做。</p></div></details>
+</div></details>
+
+<details id="admin"><summary>管理者：帳號、門市、損益對照、燈號</summary><div class="body">
+
+<details open><summary>門市：新增、改名、重設密碼、停用</summary><div class="body"><ol>
+<li>打開「帳號」分頁，切到「門市」。</li>
+<li>新增按「＋ 新增門市」；改名或停用按那一列的「編輯」（停用＝取消勾「啟用」）。</li>
+<li>重設密碼：按「編輯」，密碼欄填 000000。</li>
+<li>按 <span class="k">儲存</span>。</li>
+</ol>
+<ul><li>重設後，門市下次登入會被要求改成自己的密碼。</li>
+<li>改密碼或停用，那家店會立刻被登出。</li>
+<li>已經有貨單的門市，不能改代號或品牌。</li>
+<li>「損益系統門市代號」空白＝不推損益。</li></ul></div></details>
+
+<details><summary>帳號：新增、重設密碼、停用</summary><div class="body"><ol>
+<li>打開「帳號」分頁。</li>
+<li>按「＋ 新增帳號」，或按那一列的「編輯」。</li>
+<li>角色選會計或管理員。會計要管兩個品牌，就兩個都勾。</li>
+<li>重設就填新密碼（至少 6 碼）；停用就取消勾「啟用」。</li>
+<li>按 <span class="k">儲存</span>。</li>
+</ol>
+<ul><li>會計至少要勾一個品牌。改了角色或品牌，那個帳號要重新登入。</li>
+<li>不能停用或降級自己。</li>
+<li>從管理系統進來要沿用舊帳號，在「管理系統同仁編號」填他的編號。</li></ul></div></details>
+
+<details><summary>損益對照：金額要記到哪個科目</summary><div class="body"><ol>
+<li>打開「品項廠商」的「損益對照」。</li>
+<li>每家廠商、每個類別填損益系統的科目代號，空白＝不對照。</li>
+<li>按 <span class="k">儲存對照</span>。</li>
+<li>沒對到科目的金額列在下面的「待補對照」，補好才會送出。</li>
+<li>月份被拒收或已定稿，處理好之後按「重推此店此月」再送一次。</li>
+</ol>
+<p>管理員和會計都可以做，會計只能做自己的品牌。</p></div></details>
+
+<details><summary>健康燈號是什麼意思</summary><div class="body">
+<p>綠燈是正常，黃燈是提醒，紅燈要馬上處理。貨單網頁上目前看不到燈號。</p>
+<dl><dt>紅燈</dt><dd>辨識服務沒回應、貨單排隊超過 30 分鐘、備份超過 26 小時沒成功（或有入帳資料卻從沒成功過）、損益推送失敗超過 1 小時。<b>請聯絡資訊部。</b></dd>
+<dt>黃燈</dt><dd>有待補對照的金額（含科目已停用）、有辨識失敗的貨單、損益推送未設定、月份已定稿或被拒收。</dd></dl></div></details>
+</div></details>
+</div></section>
+
+<section class="band" style="padding-top:0"><div class="in" id="words">
+<h2>看到這些字，怎麼辦？</h2>
+
+<details><summary>門市上傳頁的字</summary><div class="body wide"><dl>
+<dt>N 張待送</dt><dd>照片還在手機。有網路時自動補傳，或按「立即補傳」。</dd>
+<dt>還沒送出／目前送不出去</dt><dd>不用重拍，等網路恢復，網頁保持開著。</dd>
+<dt>上傳失敗</dt><dd>重新拍照再送；一直失敗找管理者。</dd>
+<dt>最多 6 張</dt><dd>先送出這張；另一張貨單分開拍。</dd>
+<dt>手機無法暫存照片</dt><dd>確認不是用無痕模式開的。</dd>
+<dt>這是門市專用頁面</dt><dd>用門市代號登入。會計和管理員請到核對頁。</dd>
+<dt>門市請改用門市營運系統登入</dt><dd>改從門市營運系統進去上傳。</dd>
+</dl></div></details>
+
+<details><summary>會計核對頁的字</summary><div class="body wide"><dl>
+<dt>不能入帳／要確認／可入帳</dt><dd>清單上的紅、黃、綠。清單標紅的，有的只是數字對不起來；打開後看下面那行提示。</dd>
+<dt>缺單價</dt><dd>照照片補上。</dd>
+<dt>數量×單價≠金額</dt><dd>改成正確的數字；照片就是這樣寫的，確認後仍可入帳。</dd>
+<dt>品項加總對不上總額</dt><dd>查有沒有多讀或少讀一列、金額讀錯、含稅勾錯、稅額沒填。</dd>
+<dt>日期已自動補上</dt><dd>對照照片確認日期。</dd>
+<dt>金額漏零，已改用數量×單價</dt><dd>對照照片確認金額。</dd>
+<dt>有手寫修改／總額有手寫修正</dt><dd>對照照片確認數字。</dd>
+<dt>品名還沒對到統一品名</dt><dd>在「統一品名」點選。</dd>
+<dt>這個單位還沒設定換算</dt><dd>到「品項」按「單位換算」。沒換算的不會進單價走勢和價格提醒。</dd>
+<dt>日期格式看不懂</dt><dd>打 2027-01-02，或民國 116-01-02、116/01/02。</dd>
+<dt>剛剛已經變成…</dt><dd>別人或另一個分頁處理過了，看更新後的狀態。</dd>
+<dt>處理中，請稍候</dt><dd>等上一個動作做完。</dd>
+<dt>尚未指派品牌</dt><dd>請聯絡資訊部到「帳號」頁替你勾品牌。</dd>
+<dt>請回管理系統重新整理頁面</dt><dd>重新整理管理系統後再進「貨單核對」。</dd>
+</dl></div></details>
+
+<details><summary>報表和損益的字</summary><div class="body wide"><dl>
+<dt>未分類（待補品名）</dt><dd>有金額還沒對到統一品名，到「核對」或「品項」補好，成本才會歸到正確類別。</dd>
+<dt>待補對照</dt><dd>到「損益對照」填科目代號。</dd>
+<dt>科目已停用</dt><dd>改對照，或請損益系統啟用那個科目。</dd>
+<dt>已定稿</dt><dd>請損益系統解除定稿後按「重推此店此月」，或手動調整。</dd>
+<dt>被拒收</dt><dd>看原因，檢查科目對照或損益系統的門市設定，再重推。</dd>
+</dl></div></details>
+
+<details id="faq"><summary>常見問題</summary><div class="body wide"><dl>
+<dt>登不進去怎麼辦？</dt><dd>先確認帳號（門市要用門市代號）。預設密碼 000000，改過就用自己的新密碼。連錯 5 次鎖 15 分鐘，等一下再試，或找管理者重設。</dd>
+<dt>拍完照，辨識要多久？</dt><dd>約 1 到 3 分鐘。狀態會從「辨識中」變成「待核對」，不用重複上傳。</dd>
+<dt>單子一直是紅色？</dt><dd>看紅字說明。最常見是缺單價、數量×單價不等於金額、多讀了「合計」「稅額」列。缺數字一定要補才能入帳。</dd>
+<dt>門市看不到某家廠商？</dt><dd>選「（找不到，手動輸入）」直接打名稱。會計入帳時系統會自動建立，下次就選得到。</dd>
+<dt>價格變動提醒是什麼？</dt><dd>入帳時，同一品項跟上一次進貨的單價比，漲跌都提醒，不分門市和廠商。▲ 變貴、▼ 變便宜。</dd>
+</dl></div></details>
+</div></section>
 </main>
-<div id="lb" hidden><button id="lbx" type="button" aria-label="關閉">✕</button><img alt=""></div>
+<footer class="band" style="padding-block:24px"><div class="in">圖中的廠商、品項和金額是範例。依 2027 年 1 月 2 日的系統畫面整理，若和畫面不同，請以系統為準並告訴資訊部。</div></footer>
 <script>
+/* 操作說明共用：全部展開／收合、網址 #id 自動展開並捲到該段 */
 'use strict';
-(function () {
-  var TABS = ['store', 'acc', 'admin'];
-  function show(k) {
-    if (TABS.indexOf(k) < 0) k = 'store';
-    TABS.forEach(function (t) {
-      document.getElementById('p-' + t).hidden = t !== k;
-      document.getElementById('t-' + t).setAttribute('aria-selected', t === k ? 'true' : 'false');
-    });
-  }
-  TABS.forEach(function (t) {
-    document.getElementById('t-' + t).onclick = function () { show(t); try { history.replaceState(null, '', '#' + t); } catch (e) { location.hash = t; } };
-  });
-  window.addEventListener('hashchange', function () { show((location.hash || '').slice(1)); });
-  show((location.hash || '').slice(1));
-  var lb = document.getElementById('lb'), li = lb.querySelector('img');
-  function open(img) { li.src = img.src; li.alt = img.alt; lb.hidden = false; }
-  function close() { lb.hidden = true; li.removeAttribute('src'); }
-  document.addEventListener('click', function (e) { var t = e.target; if (t.tagName === 'IMG' && t.closest('figure')) open(t); else if (t === lb || t.id === 'lbx') close(); });
-  document.addEventListener('keydown', function (e) {
-    if (e.key === 'Escape') close();
-    if ((e.key === 'Enter' || e.key === ' ') && e.target.tagName === 'IMG' && e.target.closest('figure')) { e.preventDefault(); open(e.target); }
-  });
-})();
+{
+const all=document.getElementById('all'),list=[...document.querySelectorAll('details')];
+const sync=()=>{all.textContent=list.every(d=>d.open)?'全部收合':'全部展開'};
+all.addEventListener('click',()=>{const o=!list.every(d=>d.open);list.forEach(d=>{d.open=o});sync()});
+list.forEach(d=>d.addEventListener('toggle',sync));
+const go=()=>{const t=document.getElementById(decodeURIComponent(location.hash.slice(1)));if(!t)return;for(let d=t.closest('details');d;d=d.parentElement.closest('details'))d.open=true;t.scrollIntoView()};
+addEventListener('hashchange',go);go();
+}
 </script>
 </body>
 </html>

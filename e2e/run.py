@@ -253,44 +253,65 @@ TITLE = '鼎兆元｜貨單辨識系統'
 
 
 def guide_flow(page, role, full):
-    """登入畫面上的「第一次使用？看操作教學」：新分頁開 guide.html#<角色>。full＝把教學頁每個互動元素都走一遍。"""
+    """登入畫面上的「第一次使用？看操作說明」：新分頁開 guide.html#<角色>。full＝把說明頁每個互動元素都走一遍。"""
     ctx = page.context
     href = page.evaluate("()=>document.querySelector('.guide-link a').getAttribute('href')")
-    eq(f'登入畫面的教學連結（{role}）指向對應分頁', href, 'guide.html#' + role)
+    eq(f'登入畫面的說明連結（{role}）指向對應段落', href, 'guide.html#' + role)
+    eq(f'登入畫面的說明連結（{role}）文字', page.evaluate("()=>document.querySelector('.guide-link a').textContent"), '第一次使用？看操作說明')
     with ctx.expect_page() as np:
-        ck(page, '.guide-link a', '操作教學連結（新分頁）')
+        ck(page, '.guide-link a', '操作說明連結（新分頁）')
     g = np.value
     g.wait_for_load_state('load')
-    eq('教學頁標題', g.title(), '鼎兆元｜貨單辨識系統操作教學')
-    shown = g.evaluate("()=>['store','acc','admin'].filter(t=>!document.getElementById('p-'+t).hidden)")
-    eq(f'教學頁依連結自動切到「{role}」分頁', shown, [role])
+    eq('說明頁標題', g.title(), '鼎兆元｜貨單辨識系統操作說明')
+    OPEN_TOP = "()=>['store','acc','admin','faq'].filter(t=>document.getElementById(t).open)"
+    IN_VIEW = "(t)=>{const r=document.getElementById(t).getBoundingClientRect();return r.top>-5&&r.top<innerHeight}"
+    # 「門市」段預設打開；連結帶 #acc 時另外展開「會計」段，其他段不能跟著開
+    eq(f'說明頁依連結自動展開「{role}」段', g.evaluate(OPEN_TOP), ['store'] if role == 'store' else ['store', 'acc'])
+    g.wait_for_timeout(300)
+    check(f'說明頁依連結捲到「{role}」段', g.evaluate(IN_VIEW, role))
     if full:
-        scan(g, '教學頁')
-        for t in ('store', 'acc', 'admin'):
-            ck(g, f'#t-{t}', f'切到「{t}」分頁')
-            g.wait_for_timeout(200)
-            eq(f'教學頁：點「{t}」分頁後只顯示該分頁', g.evaluate("()=>['store','acc','admin'].filter(t=>!document.getElementById('p-'+t).hidden)"), [t])
-            g.evaluate("()=>{document.querySelectorAll('img[loading=lazy]').forEach(i=>i.loading='eager')}")
-            g.wait_for_timeout(600)
-            bad = g.evaluate(f"()=>[...document.querySelectorAll('#p-{t} img')].filter(i=>!(i.complete&&i.naturalWidth>0)).map(i=>i.getAttribute('src'))")
-            check(f'教學頁「{t}」分頁：所有截圖都載得到', not bad, bad[:3])
-            if t == 'store':
-                g.locator('#p-store img').first.click()
-                g.wait_for_timeout(300)
-                check('教學頁：點截圖 → 放大燈箱', g.evaluate("()=>!document.getElementById('lb').hidden"))
-                scan(g, '教學頁（燈箱）')
-                ck(g, '#lbx', '關閉燈箱')
-                check('教學頁：按 ✕ 關閉燈箱', g.evaluate("()=>document.getElementById('lb').hidden"))
-                g.locator('#p-store img').first.click()
-                g.keyboard.press('Escape')
-                check('教學頁：Escape 關閉燈箱', g.evaluate("()=>document.getElementById('lb').hidden"))
-        n = g.evaluate("()=>document.querySelectorAll('summary').length")
+        scan(g, '說明頁')
+        eq('說明頁看得到的字不再有舊名稱', g.evaluate("()=>(document.title+document.body.textContent).match(/操作手冊|操作教學|手冊|圖解|教學/g)"), None)
+        for h in ('admin', 'acc', 'faq', 'store'):        # 舊網址的 #id 都還在，而且會自動展開
+            g.evaluate("()=>document.querySelectorAll('details').forEach(d=>{d.open=false})")
+            g.evaluate("(h)=>{location.hash=h}", h)
+            g.wait_for_timeout(300)
+            eq(f'說明頁：網址 #{h} 只展開該段', g.evaluate(OPEN_TOP), [h])
+            check(f'說明頁：網址 #{h} 捲到該段', g.evaluate(IN_VIEW, h))
+        # 全部展開／收合
+        ck(g, '#all', '全部展開')
+        check('說明頁：「全部展開」打開每一段', g.evaluate("()=>[...document.querySelectorAll('details')].every(d=>d.open)"))
+        eq('說明頁：全部打開後按鈕字', txt(g, '#all'), '全部收合')
+        g.evaluate("()=>{document.querySelectorAll('img[loading=lazy]').forEach(i=>i.loading='eager')}")
+        g.wait_for_timeout(600)
+        for t in ('store', 'acc'):
+            bad = g.evaluate(f"()=>[...document.querySelectorAll('#{t} img')].filter(i=>!(i.complete&&i.naturalWidth>0&&i.alt)).map(i=>i.getAttribute('src'))")
+            check(f'說明頁「{t}」段：所有截圖都載得到、有說明文字', not bad, bad[:3])
+        eq('說明頁截圖張數（截圖待補拍：門市 0、會計 0）', g.evaluate("()=>['store','acc'].map(t=>document.querySelectorAll('#'+t+' img').length)"), [0, 0])
+        # 頁內每個連結（含點截圖看大圖）都開新分頁到指定位置
+        g.evaluate("()=>document.querySelectorAll('a[href]').forEach((a,i)=>a.setAttribute('data-gi',i))")
+        n = g.evaluate("()=>document.querySelectorAll('a[href]').length")
         for i in range(n):
-            k = g.evaluate(C.KEY_JS, f'details:nth-of-type({i + 1}) > summary')
-            g.locator('summary').nth(i).click()
-            if k:
-                CM.mark(k, '展開常見問題')
-        check(f'教學頁：{n} 則常見問題都能展開', g.evaluate("()=>[...document.querySelectorAll('details')].every(d=>d.open)"))
+            sel = f'a[data-gi="{i}"]'
+            to = g.evaluate("(s)=>document.querySelector(s).getAttribute('href')", sel)
+            check('說明頁：連結只指向上傳頁、管理系統或本頁截圖', to in ('upload.html', 'https://dzy.mozhuting.com/') or re.match(r'img/guide/v2-[a-z-]+\.jpg$', to), to)
+            with ctx.expect_page() as lp:
+                ck(g, sel, '說明頁連結（新分頁）')
+            q = lp.value
+            if not to.startswith('http'):
+                q.wait_for_load_state('load')
+                check(f'說明頁：點開 {to} 到正確位置', q.url.endswith('/' + to), q.url)
+                if to.endswith('.jpg'):
+                    check(f'說明頁：點截圖看大圖載得到 {to}', q.evaluate("()=>{const i=document.querySelector('img');return !!i&&i.naturalWidth>0}"))
+            q.close()
+        ck(g, '#all', '全部收合')
+        check('說明頁：「全部收合」收起每一段', g.evaluate("()=>[...document.querySelectorAll('details')].every(d=>!d.open)"))
+        g.evaluate("()=>document.querySelectorAll('summary').forEach((s,i)=>s.setAttribute('data-gi',i))")
+        n = g.evaluate("()=>document.querySelectorAll('summary').length")
+        for i in range(n):                                  # 由外而內逐一點開（裡面那層要外層開了才看得到）
+            sel = f'summary[data-gi="{i}"]'
+            ck(g, sel, '展開說明段落')
+        check(f'說明頁：{n} 個段落都能展開', n > 0 and g.evaluate("()=>[...document.querySelectorAll('details')].every(d=>d.open)"))
     g.close()
 
 
