@@ -287,7 +287,7 @@ def guide_flow(page, role, full):
         for t in ('store', 'acc'):
             bad = g.evaluate(f"()=>[...document.querySelectorAll('#{t} img')].filter(i=>!(i.complete&&i.naturalWidth>0&&i.alt)).map(i=>i.getAttribute('src'))")
             check(f'說明頁「{t}」段：所有截圖都載得到、有說明文字', not bad, bad[:3])
-        eq('說明頁截圖張數（截圖待補拍：門市 0、會計 0）', g.evaluate("()=>['store','acc'].map(t=>document.querySelectorAll('#'+t+' img').length)"), [0, 0])
+        eq('說明頁截圖張數（門市 2、會計 2）', g.evaluate("()=>['store','acc'].map(t=>document.querySelectorAll('#'+t+' img').length)"), [2, 2])
         # 頁內每個連結（含點截圖看大圖）都開新分頁到指定位置
         g.evaluate("()=>document.querySelectorAll('a[href]').forEach((a,i)=>a.setAttribute('data-gi',i))")
         n = g.evaluate("()=>document.querySelectorAll('a[href]').length")
